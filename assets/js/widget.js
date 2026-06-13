@@ -697,9 +697,41 @@
         });
     }
 
+    // ─── Cursusopties (CBR-registratie e.d.) ─────────────────────────
+    // Checkbox-blok op de cursusdetail; de keuze reist mee op het cart-item
+    // als option-objecten. Prijzen zijn indicatief voor de UI — de server
+    // prijst en valideert altijd zelf op option_ids.
+    function courseOptionsHtml(course, showPrice) {
+        const opts = course.options || [];
+        if (!opts.length) return '';
+        let html = '<div class="tiq-w-course-options" style="padding: 16px; border-bottom: 0.5px solid #eee;">';
+        html += '<div style="font-size: 15px; font-weight: 700; color: #1a1a1a; margin-bottom: 10px;">Extra opties</div>';
+        opts.forEach(function (o) {
+            html += '<label style="display: flex; align-items: center; gap: 12px; font-size: 15px; padding: 14px 16px; margin-bottom: 8px; cursor: pointer; border: 1px solid #e0ddd6; border-radius: 10px;">';
+            html += '<input type="checkbox" class="tiq-w-option-cb" value="' + o.id + '" style="width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--tiq-primary, #185FA5); cursor: pointer;">';
+            html += '<span style="flex: 1; font-weight: 600; color: #1a1a1a;">' + escapeHtml(o.name) + '</span>';
+            if (showPrice) html += '<span style="font-size: 15px; font-weight: 700; color: #1a1a1a; white-space: nowrap;">+ ' + euro(parseFloat(o.price_excl_vat)) + (parseInt(o.vat_rate) === 0 ? '' : ' <span style="font-weight: 400; color: #888; font-size: 12px;">excl. btw</span>') + '</span>';
+            html += '</label>';
+        });
+        html += '</div>';
+        return html;
+    }
+
+    function selectedCourseOptions(container, course) {
+        const opts = course.options || [];
+        const out = [];
+        container.querySelectorAll('.tiq-w-option-cb:checked').forEach(function (cb) {
+            const opt = opts.find(function (o) { return String(o.id) === cb.value; });
+            if (opt) out.push({ id: opt.id, name: opt.name, price_excl_vat: opt.price_excl_vat });
+        });
+        return out;
+    }
+
     function cartItemTotal(item) {
         if (item.type === 'course') {
-            return parseFloat(item.session.course.price_excl_vat);
+            let total = parseFloat(item.session.course.price_excl_vat);
+            (item.options || []).forEach(function (o) { total += parseFloat(o.price_excl_vat); });
+            return total;
         }
         let total = parseFloat(item.combi.discounted_price_excl_vat);
         item.addons.forEach(function (a) {
@@ -841,6 +873,9 @@
                     const d = new Date(item.session.date + 'T00:00:00');
                     html += '<div class="tiq-w-cart-meta">' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + ' · ' + item.session.start_time + ' · ' + escapeHtml(item.session.city) + '</div>';
                 }
+                (item.options || []).forEach(function (o) {
+                    html += '<div class="tiq-w-cart-meta">+ ' + escapeHtml(o.name) + (state.showPrice ? ' · ' + euro(parseFloat(o.price_excl_vat)) : '') + '</div>';
+                });
             } else {
                 html += '<div class="tiq-w-cart-name">' + escapeHtml(item.combi.name) + ' <span class="tiq-w-combi-badge">Combi</span></div>';
                 const d = new Date(item.date + 'T00:00:00');
@@ -1429,6 +1464,7 @@
         if (course.description) {
             html += '<div style="padding: 14px 16px; font-size: 13px; color: #555;">' + escapeHtml(course.description) + '</div>';
         }
+        html += courseOptionsHtml(course, state.showPrice);
 
         const inCart = course.elearning_session_id && cartAlreadyHasSession(state, course.elearning_session_id);
         html += '<div style="padding: 16px;">';
@@ -1456,6 +1492,7 @@
             }
             state.cart.push({
                 type: 'course',
+                options: selectedCourseOptions(container, course),
                 session: {
                     id: course.elearning_session_id,
                     elearning: true,
@@ -1813,6 +1850,7 @@
             html += '<div class="tiq-w-price">' + euro(course.price_excl_vat) + ' <span>excl. BTW</span></div>';
         }
         html += '</div>';
+        html += courseOptionsHtml(course, state.showPrice);
 
         // Combi-bundle banner — when this course is part of a combi that
         // saves money, surface the bundle BEFORE the session list so the
@@ -1919,6 +1957,7 @@
                 if (!session) return;
                 state.cart.push({
                     type: 'course',
+                    options: selectedCourseOptions(container, state.selectedCourse),
                     session: {
                         id: session.id,
                         date: session.date,
@@ -2212,6 +2251,7 @@
         html += '<button type="button" class="tiq-w-slide-back">← Terug naar kalender</button>';
         html += '<span class="tiq-w-slide-date">' + label + '</span>';
         html += '</div>';
+        html += courseOptionsHtml(state.selectedCourse, state.showPrice);
         html += '<div class="tiq-w-sessions">';
         sessions.forEach(function (s) {
             const slots = s.available_slots;
@@ -2243,6 +2283,7 @@
                 const session = sessions.find(function (s) { return s.id === sessionId; });
                 state.cart.push({
                     type: 'course',
+                    options: selectedCourseOptions(container, state.selectedCourse),
                     session: {
                         id: session.id,
                         date: session.date,
@@ -3001,11 +3042,13 @@
         state.cart.forEach(function (item) {
             html += '<div class="tiq-w-sum-row">';
             if (item.type === 'course') {
+                let optSuffix = '';
+                (item.options || []).forEach(function (o) { optSuffix += ' + ' + escapeHtml(o.name); });
                 if (item.session.elearning) {
-                    html += '<div>' + escapeHtml(item.session.course.name) + ' <span style="color:#888;">— e-learning</span></div>';
+                    html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">— e-learning</span></div>';
                 } else {
                     const d = new Date(item.session.date + 'T00:00:00');
-                    html += '<div>' + escapeHtml(item.session.course.name) + ' <span style="color:#888;">— ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + '</span></div>';
+                    html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">— ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + '</span></div>';
                 }
             } else {
                 const d = new Date(item.date + 'T00:00:00');
@@ -3078,7 +3121,11 @@
 
             const items = state.cart.map(function (item) {
                 if (item.type === 'course') {
-                    return { type: 'course', session_id: item.session.id };
+                    return {
+                        type: 'course',
+                        session_id: item.session.id,
+                        option_ids: (item.options || []).map(function (o) { return o.id; }),
+                    };
                 }
                 return {
                     type: 'combi',
