@@ -569,6 +569,20 @@
 
         container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">' + t(state, 'state_loading') + '</div></div>';
 
+        // Subtle "via Trainiq" credit — a real (followed) link back to the
+        // product site. Added once as a sibling of the host element so the
+        // per-view container.innerHTML re-renders never wipe it. Kept
+        // deliberately small and grey so it reads as fine print.
+        if (container.parentNode
+            && !(container.nextElementSibling && container.nextElementSibling.classList.contains('tiq-w-credit'))) {
+            const credit = document.createElement('div');
+            credit.className = 'tiq-w-credit';
+            credit.style.cssText = 'margin-top:6px;font-size:10px;line-height:1.4;text-align:left;font-family:inherit;';
+            credit.innerHTML = '<a href="https://trainiq.nl" target="_blank" rel="noopener" '
+                + 'style="color:#c0c0c0;text-decoration:none;">via Trainiq</a>';
+            container.parentNode.insertBefore(credit, container.nextSibling);
+        }
+
         // Apply opleider's brand color to --tiq-primary so buttons + selected
         // dates pick up their primaryColor instead of the fallback blue.
         api(state, '/api/widget-config').then(function (cfg) {
