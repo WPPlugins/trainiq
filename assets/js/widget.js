@@ -2,6 +2,31 @@
     'use strict';
 
     const MONTHS_NL = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+
+    // Multi-day sessions: booked as one block (one booking). Helpers render the
+    // period + a "N dagen" badge + a collapsed per-day schedule.
+    function tiqPeriodLabel(s) {
+        const d1 = new Date(s.date + 'T00:00:00');
+        const d2 = new Date((s.end_date || s.date) + 'T00:00:00');
+        if (d1.getMonth() === d2.getMonth() && d1.getFullYear() === d2.getFullYear()) {
+            return d1.getDate() + '–' + d2.getDate() + ' ' + MONTHS_NL[d2.getMonth()];
+        }
+        return d1.getDate() + ' ' + MONTHS_NL[d1.getMonth()] + ' – ' + d2.getDate() + ' ' + MONTHS_NL[d2.getMonth()];
+    }
+    function tiqWhenHtml(s) {
+        if (s && s.is_multi_day) {
+            return '<span class="tiq-w-multiday-badge">' + s.day_count + ' dagen</span> ' + tiqPeriodLabel(s);
+        }
+        return s.start_time + ' – ' + s.end_time;
+    }
+    function tiqDaysDetails(s) {
+        if (!s || !s.is_multi_day || !s.days || !s.days.length) return '';
+        const rows = s.days.map(function (day, i) {
+            const dd = new Date(day.date + 'T00:00:00');
+            return '<div class="tiq-w-dayrow">Dag ' + (i + 1) + ': ' + dd.getDate() + ' ' + MONTHS_NL[dd.getMonth()] + ' · ' + day.start_time + '–' + day.end_time + '</div>';
+        }).join('');
+        return '<details class="tiq-w-days"><summary>Bekijk ' + s.day_count + ' dagen</summary>' + rows + '</details>';
+    }
     const DAYS_NL = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
     // Sun-first index — matches JS Date.getDay() output for the list view
     // grouped-by-date headers (e.g. "ma 5 mei").
@@ -883,6 +908,8 @@
                 html += '<div class="tiq-w-cart-name">' + escapeHtml(item.session.course.name) + '</div>';
                 if (item.session.elearning) {
                     html += '<div class="tiq-w-cart-meta">E-learning · online</div>';
+                } else if (item.session.is_multi_day) {
+                    html += '<div class="tiq-w-cart-meta">' + tiqPeriodLabel(item.session) + ' · ' + item.session.day_count + ' dagen · ' + escapeHtml(item.session.city) + '</div>';
                 } else {
                     const d = new Date(item.session.date + 'T00:00:00');
                     html += '<div class="tiq-w-cart-meta">' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + ' · ' + item.session.start_time + ' · ' + escapeHtml(item.session.city) + '</div>';
@@ -1444,7 +1471,7 @@
 
         container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">Laden...</div></div>';
         const todayStr = new Date().toISOString().slice(0, 10);
-        api(state, '/api/cursussen/' + state.selectedCourse.slug + '/beschikbaarheid?vanaf=' + todayStr + '&horizon=90')
+        api(state, '/api/cursussen/' + state.selectedCourse.slug + '/beschikbaarheid?vanaf=' + todayStr)
             .then(function (data) {
                 state.upcomingSessions = (data.sessions || []).filter(function (s) {
                     return s.availability !== 'full';
@@ -1598,6 +1625,7 @@
             apiPost(state, '/api/cursussen/' + course.slug + '/prijs-aanvraag', payload)
                 .then(function (data) {
                     if (data && data.success) {
+                        tiqTrack('trainiq_aanvraag', { aanvraag_type: 'prijs', course: course.slug, email: payload.email });
                         container.innerHTML = '<div class="tiq-w">'
                             + '<div class="tiq-w-after-add" style="padding: 32px 20px; text-align: center;">'
                             + '<div class="tiq-w-after-add-icon">✓</div>'
@@ -1756,6 +1784,7 @@
                     btn.textContent = 'Aanvraag indienen';
                     return;
                 }
+                tiqTrack('trainiq_aanvraag', { aanvraag_type: 'student', course: course.slug, email: body.email });
                 el.innerHTML =
                     '<div class="tiq-w-pref-success">'
                   + '<div class="tiq-w-pref-success-icon">✓</div>'
@@ -1918,8 +1947,9 @@
                     const inCart = cartAlreadyHasSession(state, s.id);
                     html += '<div class="tiq-w-list-row" data-id="' + s.id + '">';
                     html += '<div class="tiq-w-list-row-main">';
-                    html += '<div class="tiq-w-list-row-time">' + s.start_time + ' – ' + s.end_time + '</div>';
+                    html += '<div class="tiq-w-list-row-time">' + tiqWhenHtml(s) + '</div>';
                     html += '<div class="tiq-w-list-row-meta">' + escapeHtml(s.location.city) + ' · ' + slots + ' plek' + (slots !== 1 ? 'ken' : '') + '</div>';
+                    html += tiqDaysDetails(s);
                     html += '</div>';
                     if (inCart) {
                         html += '<button class="tiq-w-list-row-btn tiq-w-list-row-btn-disabled" disabled>In winkelmandje</button>';
@@ -1979,6 +2009,10 @@
                         end_time: session.end_time,
                         city: session.location.city,
                         course: state.selectedCourse,
+                        is_multi_day: session.is_multi_day,
+                        end_date: session.end_date,
+                        day_count: session.day_count,
+                        days: session.days,
                     },
                 });
                 state.step = 'afterAdd';
@@ -2226,6 +2260,7 @@
             apiPost(state, '/api/cursussen/' + course.slug + '/incompany-aanvraag', payload)
                 .then(function (data) {
                     if (data && data.success) {
+                        tiqTrack('trainiq_aanvraag', { aanvraag_type: 'incompany', course: course.slug, email: payload.email });
                         container.innerHTML = '<div class="tiq-w">'
                             + '<div class="tiq-w-after-add" style="padding: 32px 20px; text-align: center;">'
                             + '<div class="tiq-w-after-add-icon">✓</div>'
@@ -2270,8 +2305,9 @@
         sessions.forEach(function (s) {
             const slots = s.available_slots;
             html += '<div class="tiq-w-session" data-id="' + s.id + '">';
-            html += '<div class="tiq-w-session-time">' + s.start_time + ' – ' + s.end_time + '</div>';
+            html += '<div class="tiq-w-session-time">' + tiqWhenHtml(s) + '</div>';
             html += '<div class="tiq-w-session-loc">' + escapeHtml(s.location.city) + '</div>';
+            html += tiqDaysDetails(s);
             html += '<div class="tiq-w-session-slots">' + slots + ' plek' + (slots > 1 ? 'ken' : '') + '</div>';
             html += '<button class="tiq-w-book-btn">Toevoegen</button>';
             html += '</div>';
@@ -2305,6 +2341,10 @@
                         end_time: session.end_time,
                         city: session.location.city,
                         course: state.selectedCourse,
+                        is_multi_day: session.is_multi_day,
+                        end_date: session.end_date,
+                        day_count: session.day_count,
+                        days: session.days,
                     },
                 });
                 state.step = 'afterAdd';
@@ -2327,7 +2367,7 @@
         const todayStr = todayDateString();
 
         const fetches = combi.courses.map(function (course) {
-            return api(state, '/api/cursussen/' + course.slug + '/beschikbaarheid?vanaf=' + todayStr + '&horizon=90')
+            return api(state, '/api/cursussen/' + course.slug + '/beschikbaarheid?vanaf=' + todayStr)
                 .then(function (data) { return { courseId: course.id, sessions: data.sessions || [] }; })
                 .catch(function () { return { courseId: course.id, sessions: [] }; });
         });
@@ -2849,6 +2889,7 @@
                 }
                 // Success — render a simple confirmation. No payment
                 // checkout on this path; admin schedules + invoices.
+                tiqTrack('trainiq_aanvraag', { aanvraag_type: 'combi', course: combi.slug, email: body.email });
                 el.innerHTML =
                     '<div class="tiq-w-done">'
                   + '<div class="tiq-w-done-icon">✓</div>'
@@ -3178,6 +3219,16 @@
                             window.location.href = result.payment_url;
                             return;
                         }
+                        // Inline "Boeking aangemaakt" path (manual/no-gateway
+                        // bookings + the agency's free test booking). Paid
+                        // bookings redirect to Mollie above and fire their
+                        // purchase conversion on the return page instead.
+                        tiqTrack('trainiq_booking', {
+                            transaction_id: result.booking_id || result.id,
+                            value: result.total || result.amount,
+                            currency: 'EUR',
+                            email: body.email,
+                        });
                         state.bookingResult = result;
                         state.step = 'done';
                         render(state, container);
@@ -3401,4 +3452,20 @@
     }
 
     function escapeAttr(s) { return escapeHtml(s); }
+
+    // Push a conversion event onto the GTM/Google Ads dataLayer. No-op when no
+    // dataLayer exists, so it's harmless without a tag manager. The host page's
+    // GTM is what actually transmits to Google — and the `email` (for enhanced
+    // conversions) must only be forwarded under user consent, configured on the
+    // GTM side, not here.
+    //   'trainiq_booking'  → a booking was created (transaction_id/value/currency/email/course)
+    //   'trainiq_aanvraag' → a request/lead was submitted (aanvraag_type/course/email)
+    function tiqTrack(event, data) {
+        try {
+            window.dataLayer = window.dataLayer || [];
+            var payload = { event: event };
+            for (var k in (data || {})) { if (data[k] != null && data[k] !== '') payload[k] = data[k]; }
+            window.dataLayer.push(payload);
+        } catch (e) { /* never let tracking break the flow */ }
+    }
 })();
