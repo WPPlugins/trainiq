@@ -4,7 +4,7 @@ Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -78,6 +78,9 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 3. Trainiq Kalender block in the Gutenberg editor.
 
 == Changelog ==
+
+= 1.1.3 =
+* De widget spreekt nu Engels mee: staat je pagina in het Engels, dan verschijnt de widget in het Engels, inclusief de datums en bedragen.
 
 = 1.1.2 =
 * Ondersteuning voor meerdaagse cursussen: de widget toont een "N dagen"-label met het volledige dagrooster, en boekt de hele cursus als één inschrijving.

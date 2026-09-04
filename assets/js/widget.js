@@ -1,7 +1,61 @@
 (function () {
     'use strict';
 
-    const MONTHS_NL = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+    // Module-level render language, resolved once from the host page's <html lang>
+    // (the widget's own detectLocale uses the same fallback). Drives the date/month
+    // names below so calendar + date labels follow the page language, not hardcoded
+    // Dutch. Only nl/en are supported; anything else falls back to nl.
+    var WLOCALE = (function () {
+        var raw = (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || 'nl';
+        return String(raw).toLowerCase().split(/[-_]/)[0] === 'en' ? 'en' : 'nl';
+    })();
+
+    // State-less translate — for the few date/calendar helpers that render before
+    // (or without) a per-embed `state`. Uses the module locale; same %param%
+    // substitution as t(). (I18N is defined below but this only runs at call time.)
+    function wt(key, params) {
+        var msg = (I18N[WLOCALE] && I18N[WLOCALE][key]) || I18N.nl[key] || key;
+        if (params) {
+            for (var k in params) {
+                if (Object.prototype.hasOwnProperty.call(params, k)) {
+                    msg = msg.split('%' + k + '%').join(params[k]);
+                }
+            }
+        }
+        return msg;
+    }
+
+    // Locale-aware month/weekday names (kept under the historical *_NL names —
+    // callers index them by getMonth()/getDay(), so only the contents change).
+    const MONTHS_NL = Array.from({ length: 12 }, function (_, i) {
+        return new Intl.DateTimeFormat(WLOCALE, { month: 'long' }).format(new Date(2024, i, 1));
+    });
+
+    // Delivery-mode badge — flags the online component before booking, so a
+    // cursist doesn't discover it only after paying. Falls back to the older
+    // is_elearning flag when the instance still runs a build without
+    // delivery_mode in /api/cursussen.
+    function tiqDeliveryBadge(state, course) {
+        if (!course) return '';
+        const mode = course.delivery_mode || (course.is_elearning ? 'elearning' : '');
+        if (mode === 'elearning') {
+            return ' <span class="tiq-w-delivery tiq-w-delivery--elearning">' + t(state, 'badge_elearning') + '</span>';
+        }
+        if (mode === 'hybrid') {
+            return ' <span class="tiq-w-delivery tiq-w-delivery--hybrid">' + t(state, 'badge_hybrid') + '</span>';
+        }
+        return '';
+    }
+
+    // Blended: the date list alone hides the online half of the course, so
+    // say it before the cursist picks a date.
+    function tiqBlendedNoteHtml(state, course) {
+        if (!course || course.delivery_mode !== 'hybrid') return '';
+        return '<div class="tiq-w-delivery-note">'
+             + '<span class="tiq-w-delivery tiq-w-delivery--hybrid">' + t(state, 'badge_hybrid') + '</span>'
+             + '<div>' + t(state, 'blended_explainer') + '</div>'
+             + '</div>';
+    }
 
     // Multi-day sessions: booked as one block (one booking). Helpers render the
     // period + a "N dagen" badge + a collapsed per-day schedule.
@@ -15,7 +69,7 @@
     }
     function tiqWhenHtml(s) {
         if (s && s.is_multi_day) {
-            return '<span class="tiq-w-multiday-badge">' + s.day_count + ' dagen</span> ' + tiqPeriodLabel(s);
+            return '<span class="tiq-w-multiday-badge">' + wt('days_count_plural', { n: s.day_count }) + '</span> ' + tiqPeriodLabel(s);
         }
         return s.start_time + ' – ' + s.end_time;
     }
@@ -23,18 +77,37 @@
         if (!s || !s.is_multi_day || !s.days || !s.days.length) return '';
         const rows = s.days.map(function (day, i) {
             const dd = new Date(day.date + 'T00:00:00');
-            return '<div class="tiq-w-dayrow">Dag ' + (i + 1) + ': ' + dd.getDate() + ' ' + MONTHS_NL[dd.getMonth()] + ' · ' + day.start_time + '–' + day.end_time + '</div>';
+            return '<div class="tiq-w-dayrow">' + wt('day_row_prefix', { n: i + 1 }) + ': ' + dd.getDate() + ' ' + MONTHS_NL[dd.getMonth()] + ' · ' + day.start_time + '–' + day.end_time + '</div>';
         }).join('');
-        return '<details class="tiq-w-days"><summary>Bekijk ' + s.day_count + ' dagen</summary>' + rows + '</details>';
+        return '<details class="tiq-w-days"><summary>' + wt('view_days', { n: s.day_count }) + '</summary>' + rows + '</details>';
     }
-    const DAYS_NL = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
-    // Sun-first index — matches JS Date.getDay() output for the list view
-    // grouped-by-date headers (e.g. "ma 5 mei").
-    const DAY_NAMES_NL = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+    // Mon-first short weekday headers for the calendar grid (2024-01-01 = Monday).
+    const DAYS_NL = Array.from({ length: 7 }, function (_, i) {
+        var s = new Intl.DateTimeFormat(WLOCALE, { weekday: 'short' }).format(new Date(2024, 0, 1 + i));
+        return s.charAt(0).toUpperCase() + s.slice(1);
+    });
+    // Sun-first short weekday names — matches JS Date.getDay() (0=Sun) for the
+    // list-view grouped-by-date headers (e.g. "ma 5 mei"). 2024-01-07 = Sunday.
+    const DAY_NAMES_NL = Array.from({ length: 7 }, function (_, i) {
+        return new Intl.DateTimeFormat(WLOCALE, { weekday: 'short' }).format(new Date(2024, 0, 7 + i)).toLowerCase();
+    });
     const CATEGORY_LABELS = {
         safety: 'Veiligheid', logistics: 'Logistiek', healthcare: 'Zorg',
         code95: 'Code 95', inspection: 'Keuring'
     };
+    const CATEGORY_LABEL_KEYS = {
+        safety: 'cat_safety', logistics: 'cat_logistics', healthcare: 'cat_healthcare',
+        code95: 'cat_code95', inspection: 'cat_inspection',
+    };
+    // Locale-aware category display name — used wherever a course's
+    // category is shown as a heading (catalog groups, grid sections).
+    // The CATEGORY_LABELS map above stays NL-only; it's still used as a
+    // search haystack where translation doesn't matter.
+    function categoryLabel(state, code) {
+        if (!code) return t(state, 'category_other');
+        const key = CATEGORY_LABEL_KEYS[code];
+        return key ? t(state, key) : code;
+    }
 
     // ─── i18n ─────────────────────────────────────────────────────────
     // Inline string table — keeps the widget self-contained (no async
@@ -81,6 +154,168 @@
             'placeholder_city': 'Amsterdam',
             'summary_total_excl_vat': 'Totaal excl. BTW',
             'error_generic': 'Er ging iets mis. Probeer opnieuw.',
+            'traj_load_error': 'Er ging iets mis bij het laden van de opleidingen.',
+            'traj_empty': 'Er zijn op dit moment geen opleidingen open voor aanmelding.',
+            'traj_leerweg_derde': 'Derde leerweg',
+            'traj_level': 'Niveau %n%',
+            'traj_duration_year': '%n% jaar',
+            'traj_duration_years': '%n% jaar',
+            'price_on_request_long': 'Prijs op aanvraag',
+            'traj_apply_cta': 'Aanmelden',
+            'err_courses_load': 'Kon cursussen niet laden.',
+            'err_availability_load': 'Kon beschikbaarheid niet laden.',
+            'course_options_heading': 'Extra opties',
+            'course_options_excl_vat': 'excl. btw',
+            'after_add_title': 'Toegevoegd aan je boeking',
+            'after_add_sub': 'Nog een cursus toevoegen?',
+            'after_add_checkout_btn': 'Nee, direct afrekenen',
+            'after_add_more_btn': 'Ja, nog een cursus',
+            'cart_chip_aria': 'Bekijk boeking',
+            'cart_title': 'Jouw boeking',
+            'cart_item_one': '%n% item',
+            'cart_item_other': '%n% items',
+            'cart_elearning_online': 'E-learning · online',
+            'days_count_plural': '%n% dagen',
+            'day_row_prefix': 'Dag %n%',
+            'view_days': 'Bekijk %n% dagen',
+            'dp_month_tooltip': 'Klik voor maand/jaar',
+            'combi_badge': 'Combi',
+            'n_courses_one': '%n% cursus',
+            'n_courses_other': '%n% cursussen',
+            'addon_count_one': ' + %n% add-on',
+            'addon_count_other': ' + %n% add-ons',
+            'aria_remove': 'Verwijderen',
+            'search_placeholder': 'Zoek cursus...',
+            'search_aria': 'Zoek cursus',
+            'filter_chip_label': 'Filter:',
+            'combi_section_heading': 'Combicursussen',
+            'discount_badge': 'korting',
+            'combi_card_badge': 'Combicursus',
+            'combi_contents_label': 'Inhoud (%count%)',
+            'more_suffix': '+ %n% meer',
+            'savings_prefix': 'Bespaar %amount%',
+            'cta_view': 'Bekijken',
+            'no_courses_found': 'Geen cursussen gevonden.',
+            'cta_request': 'Aanvragen',
+            'price_on_request_short': 'Op aanvraag',
+            'upcoming_dates_label': 'Eerstvolgende data',
+            'slots_free_suffix': '%n% vrij',
+            'more_dates_one': '+%n% meer datum',
+            'more_dates_other': '+%n% meer datums',
+            'elearning_direct': 'E-learning — direct te volgen',
+            'no_dates_request': 'Nog geen geplande data — vraag een datum aan',
+            'custom_quote': 'Maatwerk — vraag een offerte aan',
+            'coming_soon': 'Binnenkort beschikbaar',
+            'catalog_title': 'Cursus kiezen',
+            'invalid_course_slug': 'Cursus <code>%slug%</code> niet gevonden. Controleer de slug in je Trainiq-beheer.',
+            'combi_discount_heading': 'Combi\'s met korting',
+            'advantage_suffix': '%amount% voordeel',
+            'category_other': 'Overig',
+            'cat_safety': 'Veiligheid',
+            'cat_logistics': 'Logistiek',
+            'cat_healthcare': 'Zorg',
+            'cat_code95': 'Code 95',
+            'cat_inspection': 'Keuring',
+            'online_start_now': 'Online — direct te starten',
+            'max_participants': 'max %n% deelnemers',
+            'badge_elearning': 'E-learning',
+            'badge_hybrid': 'Blended',
+            'practical_day_badge': 'praktijkdag',
+            'blended_explainer': '<strong>Deze cursus heeft een online deel en een praktijkdag.</strong> Je volgt het theoriedeel online, in je eigen tempo. Daarna kom je één keer langs voor de praktijkdag — kies hieronder de datum. Toegang tot het online deel krijg je direct na je boeking.',
+            'elearning_explainer': '<strong>E-learning.</strong> Je volgt deze cursus online, in je eigen tempo. Na je betaling ontvang je je inloggegevens per e-mail.',
+            'in_cart_btn': 'In winkelmandje',
+            'book_now_btn': 'Direct boeken',
+            'elearning_not_bookable': 'Deze e-learning is nog niet beschikbaar voor boeking.',
+            'price_request_intro': '<strong>Prijs op aanvraag.</strong> Vul je gegevens in, we nemen zo snel mogelijk contact met je op.',
+            'honeypot_label': 'Website (laat leeg)',
+            'field_number_of_people': 'Aantal personen',
+            'field_preferred_date_optional': 'Voorkeursdatum (optioneel)',
+            'field_message_optional': 'Bericht (optioneel)',
+            'req_send_button': 'Aanvraag versturen',
+            'sending_ellipsis': 'Versturen...',
+            'req_submit_button': 'Aanvraag indienen',
+            'contact_1day': 'We nemen binnen 1 werkdag contact op.',
+            'contact_1day_schedule': 'We nemen binnen 1 werkdag contact op om de sessie in te plannen.',
+            'thanks_title': 'Bedankt!',
+            'generic_error_retry_2': 'Er ging iets mis. Probeer het opnieuw.',
+            'request_send_failed': 'Kon de aanvraag niet versturen. Probeer het opnieuw.',
+            'back_to_calendar': '← Terug naar kalender',
+            'no_session_this_date': 'Geen geplande sessie op deze datum.',
+            'preferred_date_explainer': 'Vraag deze voorkeursdatum aan. We nemen binnen 1 werkdag contact op om de sessie in te plannen — op dezelfde dag of zo dicht mogelijk bij je keuze. Je krijgt een betaallink zodra de datum bevestigd is.',
+            'expected_price': 'Verwachte prijs: %amount%',
+            'busy_ellipsis': 'Bezig…',
+            'request_failed_retry': 'Aanvraag mislukt, probeer opnieuw.',
+            'request_received_title': 'Aanvraag ontvangen',
+            'network_error_retry': 'Netwerkfout, probeer opnieuw.',
+            'back_to_overview': '← Terug naar overzicht',
+            'course_in_combi': 'Deze cursus zit in combi:',
+            'save_amount_inline': '· bespaar %amount%',
+            'combi_together_cheaper': '%n% cursussen samen, vaak goedkoper dan los boeken.',
+            'view_combi_cta': 'Bekijk combi →',
+            'no_sessions_title': 'Geen geplande sessies',
+            'no_sessions_body': 'Er staan op dit moment geen sessies op de planning voor deze cursus.',
+            'today_label': 'vandaag',
+            'slots_one': '%n% plek',
+            'slots_other': '%n% plekken',
+            'add_to_cart_btn': 'Toevoegen',
+            'add_to_booking_btn': 'Toevoegen aan boeking',
+            'no_suitable_date_q': 'Geen geschikte datum gevonden?',
+            'request_other_date_btn': '📅 Andere datum aanvragen',
+            'alt_date_hint': 'Kies een datum die jou past — wij plannen een sessie zo dichtbij mogelijk.',
+            'request_as_company_q': 'Als bedrijf aanvragen?',
+            'request_for_company_btn': 'Aanvraag indienen voor je bedrijf',
+            'incompany_hint': 'Vul de gegevens van het bedrijf en de cursisten in. Binnen 1 werkdag ontvang je een voorstel.',
+            'request_as_company_suffix': '— als bedrijf aanvragen',
+            'slide_back_generic': '← Terug',
+            'business_request_intro': '<strong>Aanvraag voor je bedrijf.</strong> Vul de gegevens van het bedrijf en de cursisten in. Binnen 1 werkdag krijg je een voorstel met prijsopgave terug.',
+            'section_company': 'Bedrijf',
+            'field_company_full_name': 'Bedrijfsnaam',
+            'field_kvk_number': 'KvK-nummer (optioneel)',
+            'field_contact_name': 'Naam contactpersoon',
+            'section_invoice_address': 'Factuuradres',
+            'field_house_number_full': 'Huisnummer',
+            'section_location': 'Locatie',
+            'locations_loading': 'Locaties laden…',
+            'section_students': 'Cursisten',
+            'add_student_btn': '+ Cursist toevoegen',
+            'field_preferred_date': 'Voorkeursdatum',
+            'field_message_wishes': 'Bericht / specifieke wensen (optioneel)',
+            'location_fallback': 'Locatie %n%',
+            'onsite_incompany_option': 'Op locatie bij ons bedrijf (incompany)',
+            'select_preferred_date': 'Selecteer een voorkeursdatum.',
+            'session_already_in_booking': 'Deze sessie staat al in je boeking.',
+            'savings_vs_separate': 'Je bespaart %amount% t.o.v. losse cursussen',
+            'choose_session_placeholder': '— kies een sessie —',
+            'choose_session_placeholder_short': '— kies sessie —',
+            'no_sessions_90days': 'Geen geplande sessies in de komende 90 dagen.',
+            'no_courses_have_sessions': 'Geen van de cursussen heeft de komende 90 dagen geplande sessies.',
+            'option_unavailable_suffix': ' · niet beschikbaar',
+            'sessions_overlap_hint': 'Eén van de gekozen sessies overlapt met een andere — kies een andere datum/tijd.',
+            'combi_session_already_booked': 'Een van de sessies in deze combi staat al in je boeking.',
+            'also_interesting': 'Ook interessant (optioneel)',
+            'no_session_today': 'Geen beschikbare sessie op deze dag',
+            'slots_suffix_static': 'plek(ken)',
+            'no_sessions_this_date': 'Geen geplande sessies op deze datum.',
+            'combi_unscheduled_explainer': 'Eén of meer onderdelen van <em>%name%</em> staan nog niet ingepland. Vul je gegevens in en we plannen de combi op de gewenste datum, of zo dicht mogelijk bij je keuze.',
+            'request_received': 'Aanvraag ontvangen.',
+            'combi_already_booked_date': 'Deze combi staat al in je boeking voor deze datum.',
+            'legend_available': 'Beschikbaar',
+            'legend_almost_full': 'Bijna vol',
+            'legend_full': 'Vol',
+            'legend_preferred': 'Voorkeursdatum',
+            'checkout_title': 'Jouw gegevens',
+            'elearning_suffix': '— e-learning',
+            'excl_vat_note': 'excl. BTW',
+            'excl_vat_combi_note': 'excl. BTW · combi',
+            'booking_confirmed_title': 'Boeking bevestigd!',
+            'booking_created_title': 'Boeking aangemaakt!',
+            'booking_confirmed_text': 'Je boeking is bevestigd. Er is niets te betalen.',
+            'complete_payment_text': 'Rond je betaling af om je boeking te bevestigen.',
+            'invoice_email_text': 'Je ontvangt per e-mail een factuur met iDEAL-betaallink om je boeking te bevestigen.',
+            'payment_pending_warning': '<strong>Let op:</strong> je boeking is pas bevestigd zodra je hebt betaald.',
+            'view_invoice_btn': 'Factuur bekijken',
+            'pay_ideal_btn': 'Betalen via iDEAL',
+            'invoice_ref_prefix': 'Factuur: %number%',
         },
         tr: {
             'state_loading': 'Yükleniyor...',
@@ -118,6 +353,205 @@
             'placeholder_city': 'Rotterdam',
             'summary_total_excl_vat': 'Toplam (KDV hariç)',
             'error_generic': 'Bir hata oluştu. Lütfen tekrar deneyin.',
+        },
+        en: {
+            'state_loading': 'Loading...',
+            'state_submitting': 'Submitting...',
+            'state_no_sessions': 'No scheduled sessions.',
+            'state_config_missing': 'Trainiq widget: configuration missing.',
+            'cta_book': 'Book',
+            'cta_book_and_pay': 'Book & Pay',
+            'cta_close': 'Close',
+            'cta_back': 'Back',
+            'cta_all_courses': '← All courses',
+            'field_first_name': 'First name',
+            'field_last_name': 'Last name',
+            'field_email': 'Email',
+            'field_phone': 'Phone',
+            'field_company_name': 'Company (optional)',
+            'field_date_of_birth': 'Date of birth',
+            'field_street': 'Street',
+            'field_house_number': 'No.',
+            'field_house_number_suffix': 'Suffix',
+            'field_postal_code': 'Postcode',
+            'field_city': 'City',
+            'field_note': 'Note (optional)',
+            'field_note_placeholder': 'E.g. dietary or accessibility needs, or a reference for your employer.',
+            'placeholder_first_name': 'John',
+            'placeholder_last_name': 'Smith',
+            'placeholder_email': 'john@example.com',
+            'placeholder_phone': '0612345678',
+            'placeholder_company_name': 'My Company',
+            'placeholder_dob_pick': 'Pick a date',
+            'placeholder_street': 'High Street',
+            'placeholder_house_number': '12',
+            'placeholder_house_number_suffix': 'A',
+            'placeholder_postal_code': '1234AB',
+            'placeholder_city': 'Amsterdam',
+            'summary_total_excl_vat': 'Total excl. VAT',
+            'error_generic': 'Something went wrong. Please try again.',
+            'traj_load_error': 'Something went wrong while loading the programmes.',
+            'traj_empty': 'There are currently no programmes open for enrolment.',
+            'traj_leerweg_derde': 'Alternative pathway',
+            'traj_level': 'Level %n%',
+            'traj_duration_year': '%n% year',
+            'traj_duration_years': '%n% years',
+            'price_on_request_long': 'Price on request',
+            'traj_apply_cta': 'Apply',
+            'err_courses_load': 'Could not load courses.',
+            'err_availability_load': 'Could not load availability.',
+            'course_options_heading': 'Extra options',
+            'course_options_excl_vat': 'excl. VAT',
+            'after_add_title': 'Added to your booking',
+            'after_add_sub': 'Add another course?',
+            'after_add_checkout_btn': 'No, check out now',
+            'after_add_more_btn': 'Yes, add another course',
+            'cart_chip_aria': 'View booking',
+            'cart_title': 'Your booking',
+            'cart_item_one': '%n% item',
+            'cart_item_other': '%n% items',
+            'cart_elearning_online': 'E-learning · online',
+            'days_count_plural': '%n% days',
+            'day_row_prefix': 'Day %n%',
+            'view_days': 'View %n% days',
+            'dp_month_tooltip': 'Click for month/year',
+            'combi_badge': 'Combo',
+            'n_courses_one': '%n% course',
+            'n_courses_other': '%n% courses',
+            'addon_count_one': ' + %n% add-on',
+            'addon_count_other': ' + %n% add-ons',
+            'aria_remove': 'Remove',
+            'search_placeholder': 'Search courses...',
+            'search_aria': 'Search courses',
+            'filter_chip_label': 'Filter:',
+            'combi_section_heading': 'Course bundles',
+            'discount_badge': 'discount',
+            'combi_card_badge': 'Bundle',
+            'combi_contents_label': 'Contents (%count%)',
+            'more_suffix': '+ %n% more',
+            'savings_prefix': 'Save %amount%',
+            'cta_view': 'View',
+            'no_courses_found': 'No courses found.',
+            'cta_request': 'Request',
+            'price_on_request_short': 'On request',
+            'upcoming_dates_label': 'Upcoming dates',
+            'slots_free_suffix': '%n% available',
+            'more_dates_one': '+%n% more date',
+            'more_dates_other': '+%n% more dates',
+            'elearning_direct': 'E-learning — start right away',
+            'no_dates_request': 'No dates scheduled yet — request a date',
+            'custom_quote': 'Custom — request a quote',
+            'coming_soon': 'Coming soon',
+            'catalog_title': 'Choose a course',
+            'invalid_course_slug': 'Course <code>%slug%</code> not found. Check the slug in your Trainiq admin.',
+            'combi_discount_heading': 'Bundles with a discount',
+            'advantage_suffix': '%amount% savings',
+            'category_other': 'Other',
+            'cat_safety': 'Safety',
+            'cat_logistics': 'Logistics',
+            'cat_healthcare': 'Healthcare',
+            'cat_code95': 'Code 95',
+            'cat_inspection': 'Inspection',
+            'online_start_now': 'Online — start right away',
+            'max_participants': 'max %n% participants',
+            'badge_elearning': 'E-learning',
+            'badge_hybrid': 'Blended',
+            'practical_day_badge': 'practical day',
+            'blended_explainer': '<strong>This course has an online part and a practical day.</strong> You take the theory part online, at your own pace. After that, you come in once for the practical day — pick the date below. You get access to the online part right after booking.',
+            'elearning_explainer': '<strong>E-learning.</strong> You take this course online, at your own pace. After payment you\'ll receive your login details by email.',
+            'in_cart_btn': 'In cart',
+            'book_now_btn': 'Book now',
+            'elearning_not_bookable': 'This e-learning course isn\'t available for booking yet.',
+            'price_request_intro': '<strong>Price on request.</strong> Fill in your details and we\'ll get in touch as soon as possible.',
+            'honeypot_label': 'Website (leave blank)',
+            'field_number_of_people': 'Number of people',
+            'field_preferred_date_optional': 'Preferred date (optional)',
+            'field_message_optional': 'Message (optional)',
+            'req_send_button': 'Send request',
+            'sending_ellipsis': 'Sending...',
+            'req_submit_button': 'Submit request',
+            'contact_1day': 'We\'ll be in touch within 1 business day.',
+            'contact_1day_schedule': 'We\'ll be in touch within 1 business day to schedule the session.',
+            'thanks_title': 'Thank you!',
+            'generic_error_retry_2': 'Something went wrong. Please try again.',
+            'request_send_failed': 'Could not send the request. Please try again.',
+            'back_to_calendar': '← Back to calendar',
+            'no_session_this_date': 'No session scheduled on this date.',
+            'preferred_date_explainer': 'Request this preferred date. We\'ll be in touch within 1 business day to schedule the session — on that day or as close to it as possible. You\'ll get a payment link once the date is confirmed.',
+            'expected_price': 'Expected price: %amount%',
+            'busy_ellipsis': 'Working…',
+            'request_failed_retry': 'Request failed, please try again.',
+            'request_received_title': 'Request received',
+            'network_error_retry': 'Network error, please try again.',
+            'back_to_overview': '← Back to overview',
+            'course_in_combi': 'This course is part of a bundle:',
+            'save_amount_inline': '· save %amount%',
+            'combi_together_cheaper': '%n% courses together, often cheaper than booking separately.',
+            'view_combi_cta': 'View bundle →',
+            'no_sessions_title': 'No sessions scheduled',
+            'no_sessions_body': 'There are currently no sessions scheduled for this course.',
+            'today_label': 'today',
+            'slots_one': '%n% spot',
+            'slots_other': '%n% spots',
+            'add_to_cart_btn': 'Add',
+            'add_to_booking_btn': 'Add to booking',
+            'no_suitable_date_q': 'Can\'t find a suitable date?',
+            'request_other_date_btn': '📅 Request another date',
+            'alt_date_hint': 'Pick a date that works for you — we\'ll schedule a session as close to it as possible.',
+            'request_as_company_q': 'Request as a company?',
+            'request_for_company_btn': 'Submit a request for your company',
+            'incompany_hint': 'Fill in the company and student details. You\'ll receive a proposal within 1 business day.',
+            'request_as_company_suffix': '— request as a company',
+            'slide_back_generic': '← Back',
+            'business_request_intro': '<strong>Request for your company.</strong> Fill in the company and student details. You\'ll get a proposal with pricing within 1 business day.',
+            'section_company': 'Company',
+            'field_company_full_name': 'Company name',
+            'field_kvk_number': 'Company registration number (optional)',
+            'field_contact_name': 'Contact name',
+            'section_invoice_address': 'Billing address',
+            'field_house_number_full': 'House number',
+            'section_location': 'Location',
+            'locations_loading': 'Loading locations…',
+            'section_students': 'Students',
+            'add_student_btn': '+ Add student',
+            'field_preferred_date': 'Preferred date',
+            'field_message_wishes': 'Message / specific requests (optional)',
+            'location_fallback': 'Location %n%',
+            'onsite_incompany_option': 'At our company location (incompany)',
+            'select_preferred_date': 'Select a preferred date.',
+            'session_already_in_booking': 'This session is already in your booking.',
+            'savings_vs_separate': 'You save %amount% compared to booking separately',
+            'choose_session_placeholder': '— choose a session —',
+            'choose_session_placeholder_short': '— choose session —',
+            'no_sessions_90days': 'No sessions scheduled in the next 90 days.',
+            'no_courses_have_sessions': 'None of the courses have sessions scheduled in the next 90 days.',
+            'option_unavailable_suffix': ' · unavailable',
+            'sessions_overlap_hint': 'One of the selected sessions overlaps with another — choose a different date/time.',
+            'combi_session_already_booked': 'One of the sessions in this bundle is already in your booking.',
+            'also_interesting': 'Also interesting (optional)',
+            'no_session_today': 'No session available on this day',
+            'slots_suffix_static': 'spot(s)',
+            'no_sessions_this_date': 'No sessions scheduled on this date.',
+            'combi_unscheduled_explainer': 'One or more parts of <em>%name%</em> haven\'t been scheduled yet. Fill in your details and we\'ll schedule the bundle on your preferred date, or as close to it as possible.',
+            'request_received': 'Request received.',
+            'combi_already_booked_date': 'This bundle is already in your booking for this date.',
+            'legend_available': 'Available',
+            'legend_almost_full': 'Almost full',
+            'legend_full': 'Full',
+            'legend_preferred': 'Preferred date',
+            'checkout_title': 'Your details',
+            'elearning_suffix': '— e-learning',
+            'excl_vat_note': 'excl. VAT',
+            'excl_vat_combi_note': 'excl. VAT · bundle',
+            'booking_confirmed_title': 'Booking confirmed!',
+            'booking_created_title': 'Booking created!',
+            'booking_confirmed_text': 'Your booking is confirmed. There is nothing to pay.',
+            'complete_payment_text': 'Complete your payment to confirm your booking.',
+            'invoice_email_text': 'You\'ll receive an invoice by email with an iDEAL payment link to confirm your booking.',
+            'payment_pending_warning': '<strong>Note:</strong> your booking is only confirmed once you\'ve paid.',
+            'view_invoice_btn': 'View invoice',
+            'pay_ideal_btn': 'Pay via iDEAL',
+            'invoice_ref_prefix': 'Invoice: %number%',
         },
     };
 
@@ -176,7 +610,7 @@
     // Portals the popover to <body> so it escapes the modal's overflow
     // clipping. Scoped to elements with [data-datepicker].
     (function () {
-        const dpMonths = ['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+        const dpMonths = MONTHS_NL; // locale-aware (see module-level MONTHS_NL)
         const dpState = new WeakMap();
 
         function dpFormat(dateStr) {
@@ -330,11 +764,11 @@
 
             let html = '<div class="tiq-dp-header">';
             html += '<button type="button" data-nav="month-prev">←</button>';
-            html += '<div class="tiq-dp-month-label" data-nav="days-to-months" title="Klik voor maand/jaar">' + dpMonths[state.month] + ' ' + state.year + '</div>';
+            html += '<div class="tiq-dp-month-label" data-nav="days-to-months" title="' + wt('dp_month_tooltip') + '">' + dpMonths[state.month] + ' ' + state.year + '</div>';
             html += '<button type="button" data-nav="month-next">→</button>';
             html += '</div>';
             html += '<div class="tiq-dp-weekdays">';
-            ['Ma','Di','Wo','Do','Vr','Za','Zo'].forEach(d => html += '<div class="tiq-dp-weekday">' + d + '</div>');
+            DAYS_NL.forEach(d => html += '<div class="tiq-dp-weekday">' + d + '</div>');
             html += '</div><div class="tiq-dp-grid">';
 
             const firstDay = new Date(state.year, state.month, 1);
@@ -616,7 +1050,55 @@
             }
         }).catch(function () {});
 
-        loadCatalog(state, container);
+        // Trajecten-mode (data-trajecten="1"): een aparte, zelfstandige weergave
+        // die diploma-trajecten toont met een "Aanmelden"-knop naar de publieke
+        // aanmeldpagina. Deelt de cursus-boekingsflow bewust niet.
+        if ((container.dataset.trajecten || '').toLowerCase() === '1') {
+            loadTrajecten(state, container);
+        } else {
+            loadCatalog(state, container);
+        }
+    }
+
+    // ─── Trajecten (diploma-opleidingen, self-service aanmelding) ───────
+
+    function loadTrajecten(state, container) {
+        api(state, '/api/trajecten').then(function (list) {
+            renderTrajecten(state, container, Array.isArray(list) ? list : []);
+        }).catch(function () {
+            container.innerHTML = '<div class="tiq-w"><p style="color:#a00;">' + t(state, 'traj_load_error') + '</p></div>';
+        });
+    }
+
+    function renderTrajecten(state, container, list) {
+        if (!list.length) {
+            container.innerHTML = '<div class="tiq-w"><p style="color:#6b6862;">' + t(state, 'traj_empty') + '</p></div>';
+            return;
+        }
+        var leerwegLabel = { bbl: 'BBL', bol: 'BOL', derde: t(state, 'traj_leerweg_derde') };
+        var cards = list.map(function (p) {
+            var meta = [];
+            if (p.crebo) meta.push('Crebo ' + p.crebo);
+            if (p.level) meta.push(t(state, 'traj_level', { n: p.level }));
+            if (p.leerweg) meta.push(leerwegLabel[p.leerweg] || p.leerweg);
+            if (p.duration_years) meta.push(t(state, p.duration_years === 1 ? 'traj_duration_year' : 'traj_duration_years', { n: p.duration_years }));
+            var price = p.price_on_request
+                ? t(state, 'price_on_request_long')
+                : '€ ' + Number(p.price).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            return ''
+                + '<div class="tiq-traject-card" style="border:1px solid #e5e2da;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px;background:#fff;">'
+                +   '<div style="font-size:16px;font-weight:700;color:#1a1a1a;line-height:1.3;">' + escapeHtml(p.name) + '</div>'
+                +   (meta.length ? '<div style="font-size:12px;color:#6b6862;">' + escapeHtml(meta.join(' · ')) + '</div>' : '')
+                +   (p.public_description ? '<div style="font-size:13px;color:#4a4741;line-height:1.5;">' + escapeHtml(p.public_description) + '</div>' : '')
+                +   '<div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:6px;">'
+                +     (state.showPrice ? '<span style="font-size:13px;font-weight:600;color:#1a1a1a;">' + escapeHtml(price) + '</span>' : '<span></span>')
+                +     '<a href="' + state.instance + '/opleiding/' + encodeURIComponent(p.slug) + '/aanmelden" '
+                +       'style="display:inline-block;padding:9px 18px;font-size:13px;font-weight:600;color:#fff;background:var(--tiq-primary,#185FA5);border-radius:9px;text-decoration:none;white-space:nowrap;">'
+                +       escapeHtml(t(state, 'traj_apply_cta')) + '</a>'
+                +   '</div>'
+                + '</div>';
+        }).join('');
+        container.innerHTML = '<div class="tiq-w"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">' + cards + '</div></div>';
     }
 
     // ─── API helpers ──────────────────────────────────────────────────
@@ -651,8 +1133,16 @@
         // can render "eerstvolgende data" previews without N+1 per-course
         // availability calls. Regular catalog skips this — its rows don't
         // display session previews.
+        // Pin the pinned slug(s) onto the catalog fetch so a course hidden
+        // from the public catalogue (hide_from_catalog) is still returned
+        // when a page explicitly asks for it — the widget can then resolve
+        // and book it while it stays out of every general listing.
+        const catalogUrl = '/api/cursussen'
+            + (state.initialCourseSlugs.length
+                ? '?cursus=' + encodeURIComponent(state.initialCourseSlugs.join(','))
+                : '');
         const calls = [
-            api(state, '/api/cursussen'),
+            api(state, catalogUrl),
             api(state, '/api/combicursussen'),
         ];
         if (state.useGridLayout) {
@@ -707,13 +1197,21 @@
             state.step = 'catalog';
             render(state, container);
         }).catch(function () {
-            container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">Kon cursussen niet laden.</p></div>';
+            container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">' + t(state, 'err_courses_load') + '</p></div>';
         });
     }
 
     // ─── Cart helpers ─────────────────────────────────────────────────
 
-    function euro(n) { return '€' + parseFloat(n).toFixed(2).replace('.', ','); }
+    // Format a price for display in the widget's language. The currency symbol
+    // defaults to € (every tenant today is EUR); when a non-EUR tenant appears,
+    // expose state.currencySymbol via the widget-config API and it flows through
+    // here — no call-site changes needed.
+    function formatPrice(state, n) {
+        var loc = (state && state.locale) || 'nl';
+        var sym = (state && state.currencySymbol) || '€';
+        return sym + new Intl.NumberFormat(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(parseFloat(n));
+    }
 
     // Dedupe helper — back-end rejects a duplicate booking of the same
     // session by the same cursist; this keeps the UX in sync by refusing
@@ -740,16 +1238,16 @@
     // Checkbox-blok op de cursusdetail; de keuze reist mee op het cart-item
     // als option-objecten. Prijzen zijn indicatief voor de UI — de server
     // prijst en valideert altijd zelf op option_ids.
-    function courseOptionsHtml(course, showPrice) {
+    function courseOptionsHtml(state, course, showPrice) {
         const opts = course.options || [];
         if (!opts.length) return '';
         let html = '<div class="tiq-w-course-options" style="padding: 16px; border-bottom: 0.5px solid #eee;">';
-        html += '<div style="font-size: 15px; font-weight: 700; color: #1a1a1a; margin-bottom: 10px;">Extra opties</div>';
+        html += '<div style="font-size: 15px; font-weight: 700; color: #1a1a1a; margin-bottom: 10px;">' + t(state, 'course_options_heading') + '</div>';
         opts.forEach(function (o) {
             html += '<label style="display: flex; align-items: center; gap: 12px; font-size: 15px; padding: 14px 16px; margin-bottom: 8px; cursor: pointer; border: 1px solid #e0ddd6; border-radius: 10px;">';
             html += '<input type="checkbox" class="tiq-w-option-cb" value="' + o.id + '" style="width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--tiq-primary, #185FA5); cursor: pointer;">';
             html += '<span style="flex: 1; font-weight: 600; color: #1a1a1a;">' + escapeHtml(o.name) + '</span>';
-            if (showPrice) html += '<span style="font-size: 15px; font-weight: 700; color: #1a1a1a; white-space: nowrap;">+ ' + euro(parseFloat(o.price_excl_vat)) + (parseInt(o.vat_rate) === 0 ? '' : ' <span style="font-weight: 400; color: #888; font-size: 12px;">excl. btw</span>') + '</span>';
+            if (showPrice) html += '<span style="font-size: 15px; font-weight: 700; color: #1a1a1a; white-space: nowrap;">+ ' + formatPrice(state,parseFloat(o.price_excl_vat)) + (parseInt(o.vat_rate) === 0 ? '' : ' <span style="font-weight: 400; color: #888; font-size: 12px;">' + t(state, 'course_options_excl_vat') + '</span>') + '</span>';
             html += '</label>';
         });
         html += '</div>';
@@ -809,11 +1307,11 @@
         let html = '<div class="tiq-w">';
         html += '<div class="tiq-w-after-add">';
         html += '<div class="tiq-w-after-add-icon">✓</div>';
-        html += '<div class="tiq-w-after-add-title">Toegevoegd aan je boeking</div>';
-        html += '<div class="tiq-w-after-add-sub">Nog een cursus toevoegen?</div>';
+        html += '<div class="tiq-w-after-add-title">' + t(state, 'after_add_title') + '</div>';
+        html += '<div class="tiq-w-after-add-sub">' + t(state, 'after_add_sub') + '</div>';
         html += '<div class="tiq-w-after-add-btns">';
-        html += '<button type="button" class="tiq-w-checkout-btn" id="tiq-after-checkout">Nee, direct afrekenen</button>';
-        html += '<button type="button" class="tiq-w-back" id="tiq-after-more">Ja, nog een cursus</button>';
+        html += '<button type="button" class="tiq-w-checkout-btn" id="tiq-after-checkout">' + t(state, 'after_add_checkout_btn') + '</button>';
+        html += '<button type="button" class="tiq-w-back" id="tiq-after-more">' + t(state, 'after_add_more_btn') + '</button>';
         html += '</div>';
         html += '</div>';
         html += cartPanelHtml(state);
@@ -871,13 +1369,13 @@
         const chip = cartChipHtml(state);
         if (state.hideCatalogBack && !chip) return '';
         const border = state.hideCatalogBack ? '' : 'border-bottom: 0.5px solid #e0ddd6;';
-        const left = state.hideCatalogBack ? '<span></span>' : '<span class="tiq-w-back-link">← Alle cursussen</span>';
+        const left = state.hideCatalogBack ? '<span></span>' : '<span class="tiq-w-back-link">' + t(state, 'cta_all_courses') + '</span>';
         return '<div class="tiq-w-back-row" style="padding: 10px 16px; ' + border + '">' + left + chip + '</div>';
     }
 
     function cartChipHtml(state) {
         if (state.cart.length === 0) return '';
-        return '<button type="button" class="tiq-w-cart-chip" id="tiq-cart-chip" aria-label="Bekijk boeking">'
+        return '<button type="button" class="tiq-w-cart-chip" id="tiq-cart-chip" aria-label="' + escapeAttr(t(state, 'cart_chip_aria')) + '">'
              + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
              + '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/>'
              + '<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>'
@@ -900,39 +1398,39 @@
     function cartPanelHtml(state) {
         if (state.cart.length === 0) return '';
         let html = '<div class="tiq-w-cart-panel">';
-        html += '<div class="tiq-w-cart-title">Jouw boeking · ' + state.cart.length + ' item' + (state.cart.length > 1 ? 's' : '') + '</div>';
+        html += '<div class="tiq-w-cart-title">' + t(state, 'cart_title') + ' · ' + t(state, state.cart.length > 1 ? 'cart_item_other' : 'cart_item_one', { n: state.cart.length }) + '</div>';
         state.cart.forEach(function (item, idx) {
             html += '<div class="tiq-w-cart-row">';
             html += '<div class="tiq-w-cart-info">';
             if (item.type === 'course') {
                 html += '<div class="tiq-w-cart-name">' + escapeHtml(item.session.course.name) + '</div>';
                 if (item.session.elearning) {
-                    html += '<div class="tiq-w-cart-meta">E-learning · online</div>';
+                    html += '<div class="tiq-w-cart-meta">' + t(state, 'cart_elearning_online') + '</div>';
                 } else if (item.session.is_multi_day) {
-                    html += '<div class="tiq-w-cart-meta">' + tiqPeriodLabel(item.session) + ' · ' + item.session.day_count + ' dagen · ' + escapeHtml(item.session.city) + '</div>';
+                    html += '<div class="tiq-w-cart-meta">' + tiqPeriodLabel(item.session) + ' · ' + t(state, 'days_count_plural', { n: item.session.day_count }) + ' · ' + escapeHtml(item.session.city) + '</div>';
                 } else {
                     const d = new Date(item.session.date + 'T00:00:00');
                     html += '<div class="tiq-w-cart-meta">' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + ' · ' + item.session.start_time + ' · ' + escapeHtml(item.session.city) + '</div>';
                 }
                 (item.options || []).forEach(function (o) {
-                    html += '<div class="tiq-w-cart-meta">+ ' + escapeHtml(o.name) + (state.showPrice ? ' · ' + euro(parseFloat(o.price_excl_vat)) : '') + '</div>';
+                    html += '<div class="tiq-w-cart-meta">+ ' + escapeHtml(o.name) + (state.showPrice ? ' · ' + formatPrice(state,parseFloat(o.price_excl_vat)) : '') + '</div>';
                 });
             } else {
-                html += '<div class="tiq-w-cart-name">' + escapeHtml(item.combi.name) + ' <span class="tiq-w-combi-badge">Combi</span></div>';
+                html += '<div class="tiq-w-cart-name">' + escapeHtml(item.combi.name) + ' <span class="tiq-w-combi-badge">' + t(state, 'combi_badge') + '</span></div>';
                 const d = new Date(item.date + 'T00:00:00');
-                html += '<div class="tiq-w-cart-meta">' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + ' · ' + item.sessions.length + ' cursus' + (item.sessions.length > 1 ? 'sen' : '');
-                if (item.addons.length > 0) html += ' + ' + item.addons.length + ' add-on';
+                html += '<div class="tiq-w-cart-meta">' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + ' · ' + t(state, item.sessions.length > 1 ? 'n_courses_other' : 'n_courses_one', { n: item.sessions.length });
+                if (item.addons.length > 0) html += t(state, item.addons.length > 1 ? 'addon_count_other' : 'addon_count_one', { n: item.addons.length });
                 html += '</div>';
             }
             html += '</div>';
             if (state.showPrice) {
-                html += '<div class="tiq-w-cart-price">' + euro(cartItemTotal(item)) + '</div>';
+                html += '<div class="tiq-w-cart-price">' + formatPrice(state,cartItemTotal(item)) + '</div>';
             }
-            html += '<button class="tiq-w-cart-rm" data-idx="' + idx + '" aria-label="Verwijderen">×</button>';
+            html += '<button class="tiq-w-cart-rm" data-idx="' + idx + '" aria-label="' + escapeAttr(t(state, 'aria_remove')) + '">×</button>';
             html += '</div>';
         });
         if (state.showPrice) {
-            html += '<div class="tiq-w-cart-total-row"><span>Totaal excl. BTW</span><span>' + euro(cartTotal(state)) + '</span></div>';
+            html += '<div class="tiq-w-cart-total-row"><span>' + t(state, 'summary_total_excl_vat') + '</span><span>' + formatPrice(state,cartTotal(state)) + '</span></div>';
         }
         html += '</div>';
         return html;
@@ -985,7 +1483,7 @@
         const grouped = {};
         let catOrder = [];
         filtered.forEach(function (c) {
-            const cat = CATEGORY_LABELS[c.category] || c.category || 'Overig';
+            const cat = categoryLabel(state, c.category);
             if (!grouped[cat]) { grouped[cat] = []; catOrder.push(cat); }
             grouped[cat].push(c);
         });
@@ -997,10 +1495,10 @@
         if (state.showGridSearch || catFilter) {
             html += '<div class="tiq-w-grid-toolbar">';
             if (state.showGridSearch) {
-                html += '<input type="text" class="tiq-w-grid-search" placeholder="Zoek cursus..." aria-label="Zoek cursus">';
+                html += '<input type="text" class="tiq-w-grid-search" placeholder="' + escapeAttr(t(state, 'search_placeholder')) + '" aria-label="' + escapeAttr(t(state, 'search_aria')) + '">';
             }
             if (catFilter) {
-                html += '<div class="tiq-w-grid-filter-chip">Filter: <strong>' + escapeHtml(catFilter) + '</strong></div>';
+                html += '<div class="tiq-w-grid-filter-chip">' + escapeHtml(t(state, 'filter_chip_label')) + ' <strong>' + escapeHtml(catFilter) + '</strong></div>';
             }
             html += '</div>';
         }
@@ -1034,40 +1532,40 @@
 
         if (visibleCombis.length > 0) {
             html += '<section class="tiq-w-grid-cat tiq-w-grid-cat--combi" data-cat="combi">';
-            html += '<h2 class="tiq-w-grid-cat-title">Combicursussen <span class="tiq-w-grid-cat-badge">korting</span></h2>';
+            html += '<h2 class="tiq-w-grid-cat-title">' + escapeHtml(t(state, 'combi_section_heading')) + ' <span class="tiq-w-grid-cat-badge">' + escapeHtml(t(state, 'discount_badge')) + '</span></h2>';
             html += '<div class="tiq-w-grid-cards">';
             visibleCombis.forEach(function (combi) {
                 const savings = parseFloat(combi.savings_excl_vat);
                 const courseCount = (combi.courses || []).length;
                 const hayCombi = (combi.name + ' ' + (combi.courses || []).map(function (cc) { return cc.name || ''; }).join(' ')).toLowerCase();
                 html += '<button type="button" class="tiq-w-grid-card tiq-w-grid-card--combi" data-combi-slug="' + escapeAttr(combi.slug) + '" data-search="' + escapeAttr(hayCombi) + '">';
-                html += '<div class="tiq-w-grid-card-combi-badge">Combicursus</div>';
+                html += '<div class="tiq-w-grid-card-combi-badge">' + escapeHtml(t(state, 'combi_card_badge')) + '</div>';
                 html += '<div class="tiq-w-grid-card-top">';
                 html += '<div class="tiq-w-grid-card-name">' + escapeHtml(combi.name) + '</div>';
                 if (state.showPrice) {
-                    html += '<div class="tiq-w-grid-card-price">' + euro(combi.discounted_price_excl_vat) + '</div>';
+                    html += '<div class="tiq-w-grid-card-price">' + formatPrice(state,combi.discounted_price_excl_vat) + '</div>';
                 }
                 html += '</div>';
-                html += '<div class="tiq-w-grid-card-sessions-label">Inhoud (' + courseCount + ' cursussen)</div>';
+                html += '<div class="tiq-w-grid-card-sessions-label">' + escapeHtml(t(state, 'combi_contents_label', { count: t(state, courseCount === 1 ? 'n_courses_one' : 'n_courses_other', { n: courseCount }) })) + '</div>';
                 html += '<div class="tiq-w-grid-card-sessions">';
                 (combi.courses || []).slice(0, 4).forEach(function (cc) {
                     html += '<div class="tiq-w-grid-session"><span class="tiq-w-grid-session-date">•</span><span class="tiq-w-grid-session-city">' + escapeHtml(cc.name || '') + '</span></div>';
                 });
                 if (courseCount > 4) {
-                    html += '<div class="tiq-w-grid-card-none">+ ' + (courseCount - 4) + ' meer</div>';
+                    html += '<div class="tiq-w-grid-card-none">' + escapeHtml(t(state, 'more_suffix', { n: courseCount - 4 })) + '</div>';
                 }
                 html += '</div>';
                 if (savings > 0 && state.showPrice) {
-                    html += '<div class="tiq-w-grid-card-savings">Bespaar ' + euro(savings) + '</div>';
+                    html += '<div class="tiq-w-grid-card-savings">' + escapeHtml(t(state, 'savings_prefix', { amount: formatPrice(state,savings) })) + '</div>';
                 }
-                html += '<div class="tiq-w-grid-card-cta">Bekijken</div>';
+                html += '<div class="tiq-w-grid-card-cta">' + escapeHtml(t(state, 'cta_view')) + '</div>';
                 html += '</button>';
             });
             html += '</div></section>';
         }
 
         if (catOrder.length === 0 && visibleCombis.length === 0) {
-            html += '<div class="tiq-w-grid-empty">Geen cursussen gevonden.</div>';
+            html += '<div class="tiq-w-grid-empty">' + escapeHtml(t(state, 'no_courses_found')) + '</div>';
             html += '</div>';
             container.innerHTML = html;
             return;
@@ -1085,17 +1583,17 @@
                 const previews = sessions.slice(0, PREVIEW_LIMIT);
                 const moreCount = Math.max(0, sessions.length - PREVIEW_LIMIT);
                 const haySearch = (c.name + ' ' + cat).toLowerCase();
-                const ctaLabel = previews.length > 0 ? 'Bekijken' : 'Aanvragen';
+                const ctaLabel = previews.length > 0 ? t(state, 'cta_view') : t(state, 'cta_request');
                 html += '<button type="button" class="tiq-w-grid-card" data-slug="' + escapeAttr(c.slug) + '" data-search="' + escapeAttr(haySearch) + '">';
                 html += '<div class="tiq-w-grid-card-top">';
-                html += '<div class="tiq-w-grid-card-name">' + escapeHtml(c.name) + '</div>';
+                html += '<div class="tiq-w-grid-card-name">' + escapeHtml(c.name) + tiqDeliveryBadge(state, c) + '</div>';
                 if (c.price_on_request) {
-                    html += '<div class="tiq-w-grid-card-price tiq-w-grid-card-price--request">Op aanvraag</div>';
+                    html += '<div class="tiq-w-grid-card-price tiq-w-grid-card-price--request">' + escapeHtml(t(state, 'price_on_request_short')) + '</div>';
                 } else if (state.showPrice) {
-                    html += '<div class="tiq-w-grid-card-price">' + euro(c.price_excl_vat) + '</div>';
+                    html += '<div class="tiq-w-grid-card-price">' + formatPrice(state,c.price_excl_vat) + '</div>';
                 }
                 html += '</div>';
-                html += '<div class="tiq-w-grid-card-sessions-label">Eerstvolgende data</div>';
+                html += '<div class="tiq-w-grid-card-sessions-label">' + escapeHtml(t(state, 'upcoming_dates_label')) + '</div>';
                 if (previews.length > 0) {
                     html += '<div class="tiq-w-grid-card-sessions">';
                     previews.forEach(function (s) {
@@ -1106,22 +1604,22 @@
                         const availCls = pctFull >= 0.75 ? 'tiq-w-grid-avail tiq-w-grid-avail--few' : 'tiq-w-grid-avail tiq-w-grid-avail--ok';
                         html += '<div class="tiq-w-grid-session"><span class="tiq-w-grid-session-date">' + escapeHtml(dateStr) + '</span>';
                         if (cityStr) html += '<span class="tiq-w-grid-session-city"> · ' + escapeHtml(cityStr) + '</span>';
-                        html += '<span class="' + availCls + '">' + s.available_slots + ' vrij</span></div>';
+                        html += '<span class="' + availCls + '">' + escapeHtml(t(state, 'slots_free_suffix', { n: s.available_slots })) + '</span></div>';
                     });
                     if (moreCount > 0) {
-                        html += '<div class="tiq-w-grid-card-more">+' + moreCount + ' meer datum' + (moreCount === 1 ? '' : 's') + '</div>';
+                        html += '<div class="tiq-w-grid-card-more">' + escapeHtml(t(state, moreCount === 1 ? 'more_dates_one' : 'more_dates_other', { n: moreCount })) + '</div>';
                     }
                     html += '</div>';
                 } else if (c.is_elearning) {
-                    html += '<div class="tiq-w-grid-card-none">E-learning — direct te volgen</div>';
+                    html += '<div class="tiq-w-grid-card-none">' + escapeHtml(t(state, 'elearning_direct')) + '</div>';
                 } else if (c.allow_preferred_date_request) {
-                    html += '<div class="tiq-w-grid-card-none">Nog geen geplande data — vraag een datum aan</div>';
+                    html += '<div class="tiq-w-grid-card-none">' + escapeHtml(t(state, 'no_dates_request')) + '</div>';
                 } else if (c.price_on_request) {
-                    html += '<div class="tiq-w-grid-card-none">Maatwerk — vraag een offerte aan</div>';
+                    html += '<div class="tiq-w-grid-card-none">' + escapeHtml(t(state, 'custom_quote')) + '</div>';
                 } else {
-                    html += '<div class="tiq-w-grid-card-none">Binnenkort beschikbaar</div>';
+                    html += '<div class="tiq-w-grid-card-none">' + escapeHtml(t(state, 'coming_soon')) + '</div>';
                 }
-                html += '<div class="tiq-w-grid-card-cta">' + ctaLabel + '</div>';
+                html += '<div class="tiq-w-grid-card-cta">' + escapeHtml(ctaLabel) + '</div>';
                 html += '</button>';
             });
             html += '</div></section>';
@@ -1180,7 +1678,7 @@
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'tiq-w-grid-modal-close';
-        closeBtn.setAttribute('aria-label', 'Sluiten');
+        closeBtn.setAttribute('aria-label', t(parentState, 'cta_close'));
         closeBtn.textContent = '×';
 
         const innerHost = document.createElement('div');
@@ -1268,11 +1766,11 @@
         const showCombis = filteredCombis.length > 0;
 
         let html = '<div class="tiq-w">';
-        html += '<div class="tiq-w-header"><div class="tiq-w-title">Cursus kiezen</div>' + cartChipHtml(state) + '</div>';
+        html += '<div class="tiq-w-header"><div class="tiq-w-title">' + t(state, 'catalog_title') + '</div>' + cartChipHtml(state) + '</div>';
 
         if (state.invalidCourseSlug) {
             html += '<div style="padding: 10px 16px; background: #FCEBEB; color: #A32D2D; font-size: 12px; border-bottom: 0.5px solid #f0c5c5;">'
-                  + 'Cursus <code>' + escapeHtml(state.invalidCourseSlug) + '</code> niet gevonden. Controleer de slug in je Trainiq-beheer.'
+                  + t(state, 'invalid_course_slug', { slug: escapeHtml(state.invalidCourseSlug) })
                   + '</div>';
         }
 
@@ -1281,8 +1779,8 @@
             // strip in sync with the opleider's brand colour even when
             // it's set to something non-blue.
             html += '<div style="padding: 10px 18px; background: var(--tiq-primary-tint, #E6F1FB); color: var(--tiq-primary, #185FA5); font-size: 13px; border-bottom: 0.5px solid var(--tiq-primary-tint-border, #d6e4f3);">'
-                  + 'Filter: <strong>' + escapeHtml(catFilter) + '</strong> · '
-                  + filteredCourses.length + ' cursus' + (filteredCourses.length === 1 ? '' : 'sen')
+                  + escapeHtml(t(state, 'filter_chip_label')) + ' <strong>' + escapeHtml(catFilter) + '</strong> · '
+                  + t(state, filteredCourses.length === 1 ? 'n_courses_one' : 'n_courses_other', { n: filteredCourses.length })
                   + '</div>';
         }
         // No chip for the keyword pre-filter — it's applied silently
@@ -1291,7 +1789,7 @@
         // own visual feedback when the visitor types.
 
         html += '<div style="padding: 14px 18px; border-bottom: 0.5px solid #e0ddd6;">';
-        html += '<input type="text" id="tiq-course-search" placeholder="Zoek cursus..." style="width: 100%; padding: 11px 14px; font-size: 15px; border: 0.5px solid #e0ddd6; border-radius: 9px; font-family: inherit; box-sizing: border-box;">';
+        html += '<input type="text" id="tiq-course-search" placeholder="' + escapeAttr(t(state, 'search_placeholder')) + '" style="width: 100%; padding: 11px 14px; font-size: 15px; border: 0.5px solid #e0ddd6; border-radius: 9px; font-family: inherit; box-sizing: border-box;">';
         html += '</div>';
 
         html += '<div id="tiq-course-list" style="max-height: 440px; overflow-y: auto;">';
@@ -1300,7 +1798,7 @@
         // er een filter actief is (zie filteredCombis hierboven).
         if (showCombis) {
             html += '<div class="tiq-cat-group" data-cat="combi">';
-            html += '<div style="padding: 10px 18px; font-size: 12px; font-weight: 600; color: var(--tiq-primary, #185FA5); text-transform: uppercase; letter-spacing: 0.5px; background: var(--tiq-primary-tint, #eaf2fa); border-bottom: 0.5px solid var(--tiq-primary-tint-border, #d6e4f3);">Combi\'s met korting</div>';
+            html += '<div style="padding: 10px 18px; font-size: 12px; font-weight: 600; color: var(--tiq-primary, #185FA5); text-transform: uppercase; letter-spacing: 0.5px; background: var(--tiq-primary-tint, #eaf2fa); border-bottom: 0.5px solid var(--tiq-primary-tint-border, #d6e4f3);">' + escapeHtml(t(state, 'combi_discount_heading')) + '</div>';
             filteredCombis.forEach(function (combi) {
                 // Searchable haystack — combi name + every underlying course
                 // name so typing "bhv" surfaces the combi when a member
@@ -1309,12 +1807,12 @@
                 html += '<div class="tiq-combi-item" data-slug="' + escapeAttr(combi.slug) + '" data-name="' + escapeAttr(combi.name.toLowerCase()) + '" data-search="' + escapeAttr(combiSearch) + '" style="display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 0.5px solid #e0ddd6; cursor: pointer; gap: 12px;">';
                 html += '<div>';
                 html += '<div style="font-size: 16px; font-weight: 600;">' + escapeHtml(combi.name) + '</div>';
-                html += '<div style="font-size: 13px; color: #888; margin-top: 3px;">' + combi.courses.length + ' cursussen';
+                html += '<div style="font-size: 13px; color: #888; margin-top: 3px;">' + escapeHtml(t(state, combi.courses.length === 1 ? 'n_courses_one' : 'n_courses_other', { n: combi.courses.length }));
                 const savings = parseFloat(combi.savings_excl_vat);
-                if (savings > 0) html += ' · <span style="color:#2e7d32; font-weight:500;">' + euro(savings) + ' voordeel</span>';
+                if (savings > 0) html += ' · <span style="color:#2e7d32; font-weight:500;">' + escapeHtml(t(state, 'advantage_suffix', { amount: formatPrice(state,savings) })) + '</span>';
                 html += '</div></div>';
                 if (state.showPrice) {
-                    html += '<div style="font-size: 16px; font-weight: 600; color: #185FA5; white-space: nowrap;">' + euro(combi.discounted_price_excl_vat) + '</div>';
+                    html += '<div style="font-size: 16px; font-weight: 600; color: #185FA5; white-space: nowrap;">' + formatPrice(state,combi.discounted_price_excl_vat) + '</div>';
                 }
                 html += '</div>';
             });
@@ -1327,7 +1825,7 @@
         // wanting to request it for their company.
         const grouped = {};
         filteredCourses.forEach(function (c) {
-            const cat = CATEGORY_LABELS[c.category] || c.category || 'Overig';
+            const cat = categoryLabel(state, c.category);
             if (!grouped[cat]) grouped[cat] = [];
             grouped[cat].push(c);
         });
@@ -1344,13 +1842,17 @@
                 const nameLower = c.name.toLowerCase();
                 html += '<div class="tiq-course-item" data-slug="' + escapeAttr(c.slug) + '" data-name="' + escapeAttr(nameLower) + '" data-search="' + escapeAttr(nameLower + ' ' + catLower) + '" style="display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 0.5px solid #e0ddd6; cursor: pointer; gap: 12px;">';
                 html += '<div>';
-                html += '<div style="font-size: 16px; font-weight: 600;">' + escapeHtml(c.name) + '</div>';
-                html += '<div style="font-size: 13px; color: #888; margin-top: 3px;">max ' + c.max_participants + ' deelnemers</div>';
+                html += '<div style="font-size: 16px; font-weight: 600;">' + escapeHtml(c.name) + tiqDeliveryBadge(state, c) + '</div>';
+                html += '<div style="font-size: 13px; color: #888; margin-top: 3px;">'
+                      + (c.delivery_mode === 'elearning' || c.is_elearning
+                          ? escapeHtml(t(state, 'online_start_now'))
+                          : escapeHtml(t(state, 'max_participants', { n: c.max_participants })))
+                      + '</div>';
                 html += '</div>';
                 if (c.price_on_request) {
-                    html += '<div style="font-size: 13px; font-weight: 500; color: #3B6D11; white-space: nowrap;">Op aanvraag</div>';
+                    html += '<div style="font-size: 13px; font-weight: 500; color: #3B6D11; white-space: nowrap;">' + escapeHtml(t(state, 'price_on_request_short')) + '</div>';
                 } else if (state.showPrice) {
-                    html += '<div style="font-size: 16px; font-weight: 600; color: #185FA5; white-space: nowrap;">' + euro(c.price_excl_vat) + '</div>';
+                    html += '<div style="font-size: 16px; font-weight: 600; color: #185FA5; white-space: nowrap;">' + formatPrice(state,c.price_excl_vat) + '</div>';
                 }
                 html += '</div>';
             });
@@ -1425,7 +1927,7 @@
         }
 
         if (!partial) {
-            container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">Laden...</div></div>';
+            container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">' + t(state, 'state_loading') + '</div></div>';
         }
         const monthStr = state.year + '-' + String(state.month + 1).padStart(2, '0');
         api(state, '/api/cursussen/' + state.selectedCourse.slug + '/beschikbaarheid?maand=' + monthStr)
@@ -1443,9 +1945,9 @@
                     const calEl = container.querySelector('#tiq-calendar');
                     if (calEl) calEl.style.opacity = '';
                     container.querySelectorAll('.tiq-w-nav-btn').forEach(function (b) { b.disabled = false; });
-                    alert('Kon beschikbaarheid niet laden.');
+                    alert(t(state, 'err_availability_load'));
                 } else {
-                    container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">Kon beschikbaarheid niet laden.</p></div>';
+                    container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">' + t(state, 'err_availability_load') + '</p></div>';
                 }
             });
     }
@@ -1469,7 +1971,7 @@
             return;
         }
 
-        container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">Laden...</div></div>';
+        container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">' + t(state, 'state_loading') + '</div></div>';
         const todayStr = new Date().toISOString().slice(0, 10);
         api(state, '/api/cursussen/' + state.selectedCourse.slug + '/beschikbaarheid?vanaf=' + todayStr)
             .then(function (data) {
@@ -1479,7 +1981,7 @@
                 renderCourseList(state, container);
             })
             .catch(function () {
-                container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">Kon beschikbaarheid niet laden.</p></div>';
+                container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">' + t(state, 'err_availability_load') + '</p></div>';
             });
     }
 
@@ -1494,25 +1996,25 @@
         html += '<div class="tiq-w-header">';
         html += '<div class="tiq-w-title">' + escapeHtml(course.name) + '</div>';
         if (state.showPrice) {
-            html += '<div class="tiq-w-price">' + euro(course.price_excl_vat) + ' <span>excl. BTW</span></div>';
+            html += '<div class="tiq-w-price">' + formatPrice(state,course.price_excl_vat) + ' <span>' + t(state, 'excl_vat_note') + '</span></div>';
         }
         html += '</div>';
 
         html += '<div style="padding: 14px 16px; background: #EDE7F6; color: #5E35B1; font-size: 13px; border-bottom: 0.5px solid #d6c9ef;">'
-              + '<strong>E-learning.</strong> Je volgt deze cursus online, in je eigen tempo. Na je betaling ontvang je je inloggegevens per e-mail.'
+              + t(state, 'elearning_explainer')
               + '</div>';
 
         if (course.description) {
             html += '<div style="padding: 14px 16px; font-size: 13px; color: #555;">' + escapeHtml(course.description) + '</div>';
         }
-        html += courseOptionsHtml(course, state.showPrice);
+        html += courseOptionsHtml(state, course, state.showPrice);
 
         const inCart = course.elearning_session_id && cartAlreadyHasSession(state, course.elearning_session_id);
         html += '<div style="padding: 16px;">';
         if (inCart) {
-            html += '<button type="button" class="tiq-w-list-row-btn tiq-w-list-row-btn-disabled" disabled style="width:100%;">In winkelmandje</button>';
+            html += '<button type="button" class="tiq-w-list-row-btn tiq-w-list-row-btn-disabled" disabled style="width:100%;">' + t(state, 'in_cart_btn') + '</button>';
         } else {
-            html += '<button type="button" id="tiq-el-book" class="tiq-w-list-row-btn" style="width:100%;">Direct boeken</button>';
+            html += '<button type="button" id="tiq-el-book" class="tiq-w-list-row-btn" style="width:100%;">' + t(state, 'book_now_btn') + '</button>';
         }
         html += '</div>';
         html += '</div>';
@@ -1528,7 +2030,7 @@
         const bookBtn = container.querySelector('#tiq-el-book');
         if (bookBtn) bookBtn.addEventListener('click', function () {
             if (!course.elearning_session_id) {
-                alert('Deze e-learning is nog niet beschikbaar voor boeking.');
+                alert(t(state, 'elearning_not_bookable'));
                 return;
             }
             state.cart.push({
@@ -1558,7 +2060,7 @@
             html += '<div class="tiq-w-slide-head"><button type="button" class="tiq-w-slide-back" id="tiq-pr-back">' + t(state, 'cta_all_courses') + '</button></div>';
         }
         html += '<div style="padding: 14px 16px; background: #EAF3DE; color: #3B6D11; font-size: 13px; border-bottom: 0.5px solid #c4dca0;">'
-              + '<strong>Prijs op aanvraag.</strong> Vul je gegevens in, we nemen zo snel mogelijk contact met je op.'
+              + t(state, 'price_request_intro')
               + '</div>';
         html += '<div id="tiq-pr-msg" style="display:none;"></div>';
 
@@ -1566,7 +2068,7 @@
 
         // Anti-spam (matches the existing PriceRequestService check).
         html += '<div aria-hidden="true" style="position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden;">';
-        html +=     '<label>Website (laat leeg)</label>';
+        html +=     '<label>' + t(state, 'honeypot_label') + '</label>';
         html +=     '<input type="text" name="website" tabindex="-1" autocomplete="off">';
         html += '</div>';
         html += '<input type="hidden" name="form_loaded_at" value="' + Math.floor(Date.now() / 1000) + '">';
@@ -1590,9 +2092,9 @@
         html += '<div><label>' + t(state, 'field_city') + ' *</label><input type="text" name="city" required placeholder="' + t(state, 'placeholder_city') + '"></div>';
         html += '</div>';
 
-        html += '<div class="tiq-w-form-row"><label>Aantal personen *</label><input type="number" name="number_of_people" min="1" value="1" required></div>';
+        html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_number_of_people') + ' *</label><input type="number" name="number_of_people" min="1" value="1" required></div>';
 
-        html += '<div class="tiq-w-form-row"><label>Voorkeursdatum (optioneel)</label>';
+        html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_preferred_date_optional') + '</label>';
         html += '<div class="tiq-datepicker" data-datepicker style="position: relative;">';
         html += '<input type="text" class="tiq-dp-display" placeholder="' + t(state, 'placeholder_dob_pick') + '" style="cursor: pointer;">';
         html += '<input type="hidden" name="preferred_date" class="tiq-dp-value">';
@@ -1600,8 +2102,8 @@
         html += '</div>';
         html += '</div>';
 
-        html += '<div class="tiq-w-form-row"><label>Bericht (optioneel)</label><textarea name="message" rows="3"></textarea></div>';
-        html += '<button type="submit" class="tiq-w-submit">Aanvraag versturen</button>';
+        html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_message_optional') + '</label><textarea name="message" rows="3"></textarea></div>';
+        html += '<button type="submit" class="tiq-w-submit">' + t(state, 'req_send_button') + '</button>';
         html += '</form>';
         html += '</div>';
         container.innerHTML = html;
@@ -1620,7 +2122,7 @@
             fd.forEach(function (v, k) { payload[k] = v; });
             const msg = container.querySelector('#tiq-pr-msg');
             const btn = this.querySelector('button[type="submit"]');
-            btn.disabled = true; btn.textContent = 'Versturen...';
+            btn.disabled = true; btn.textContent = t(state, 'sending_ellipsis');
 
             apiPost(state, '/api/cursussen/' + course.slug + '/prijs-aanvraag', payload)
                 .then(function (data) {
@@ -1629,8 +2131,8 @@
                         container.innerHTML = '<div class="tiq-w">'
                             + '<div class="tiq-w-after-add" style="padding: 32px 20px; text-align: center;">'
                             + '<div class="tiq-w-after-add-icon">✓</div>'
-                            + '<div class="tiq-w-after-add-title" style="margin-top: 12px;">Bedankt!</div>'
-                            + '<div class="tiq-w-after-add-sub">' + escapeHtml(data.message || 'We nemen binnen 1 werkdag contact op.') + '</div>'
+                            + '<div class="tiq-w-after-add-title" style="margin-top: 12px;">' + t(state, 'thanks_title') + '</div>'
+                            + '<div class="tiq-w-after-add-sub">' + escapeHtml(data.message || t(state, 'contact_1day')) + '</div>'
                             + '</div></div>';
                     } else {
                         msg.style.display = 'block';
@@ -1639,8 +2141,8 @@
                         msg.style.color = '#A32D2D';
                         msg.style.fontSize = '12px';
                         msg.style.borderBottom = '0.5px solid #f0c5c5';
-                        msg.textContent = (data && data.error) || 'Er ging iets mis. Probeer het opnieuw.';
-                        btn.disabled = false; btn.textContent = 'Aanvraag versturen';
+                        msg.textContent = (data && data.error) || t(state, 'generic_error_retry_2');
+                        btn.disabled = false; btn.textContent = t(state, 'req_send_button');
                     }
                 })
                 .catch(function () {
@@ -1649,8 +2151,8 @@
                     msg.style.background = '#FCEBEB';
                     msg.style.color = '#A32D2D';
                     msg.style.fontSize = '12px';
-                    msg.textContent = 'Kon de aanvraag niet versturen. Probeer het opnieuw.';
-                    btn.disabled = false; btn.textContent = 'Aanvraag versturen';
+                    msg.textContent = t(state, 'request_send_failed');
+                    btn.disabled = false; btn.textContent = t(state, 'req_send_button');
                 });
         });
     }
@@ -1714,14 +2216,14 @@
         const course = state.selectedCourse;
 
         let html = '<div class="tiq-w-slide-head">';
-        html += '<button type="button" class="tiq-w-slide-back">← Terug naar kalender</button>';
+        html += '<button type="button" class="tiq-w-slide-back">' + t(state, 'back_to_calendar') + '</button>';
         html += '<span class="tiq-w-slide-date">' + label + '</span>';
         html += '</div>';
         html += '<div class="tiq-w-pref-intro">';
-        html += '<strong>Geen geplande sessie op deze datum.</strong><br>';
-        html += 'Vraag deze voorkeursdatum aan. We nemen binnen 1 werkdag contact op om de sessie in te plannen — op dezelfde dag of zo dicht mogelijk bij je keuze. Je krijgt een betaallink zodra de datum bevestigd is.';
+        html += '<strong>' + t(state, 'no_session_this_date') + '</strong><br>';
+        html += t(state, 'preferred_date_explainer');
         if (state.showPrice) {
-            html += '<div style="margin-top:6px;font-size:13px;color:#1a1a1a;font-weight:600;">Verwachte prijs: ' + euro(course.price_excl_vat) + '</div>';
+            html += '<div style="margin-top:6px;font-size:13px;color:#1a1a1a;font-weight:600;">' + t(state, 'expected_price', { amount: formatPrice(state,course.price_excl_vat) }) + '</div>';
         }
         html += '</div>';
         html += '<form class="tiq-w-pref-form">';
@@ -1743,7 +2245,7 @@
         html += '<div class="tiq-w-pref-row"><label>' + t(state, 'field_company_name') + '</label><input type="text" name="company_name"></div>';
         html += '<div class="tiq-w-pref-row"><label>' + t(state, 'field_note') + '</label><textarea name="notes" rows="2"></textarea></div>';
         html += '<input type="hidden" name="preferred_date" value="' + dateStr + '">';
-        html += '<button type="submit" class="tiq-w-pref-submit">Aanvraag indienen</button>';
+        html += '<button type="submit" class="tiq-w-pref-submit">' + t(state, 'req_submit_button') + '</button>';
         html += '<div class="tiq-w-pref-err" style="display:none"></div>';
         html += '</form>';
         el.innerHTML = html;
@@ -1762,7 +2264,7 @@
             const err = form.querySelector('.tiq-w-pref-err');
             err.style.display = 'none';
             btn.disabled = true;
-            btn.textContent = 'Bezig…';
+            btn.textContent = t(state, 'busy_ellipsis');
 
             const body = {};
             new FormData(form).forEach(function (v, k) { body[k] = v; });
@@ -1778,25 +2280,25 @@
             .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
             .then(function (res) {
                 if (!res.ok || !res.d.success) {
-                    err.textContent = res.d.error || 'Aanvraag mislukt, probeer opnieuw.';
+                    err.textContent = res.d.error || t(state, 'request_failed_retry');
                     err.style.display = 'block';
                     btn.disabled = false;
-                    btn.textContent = 'Aanvraag indienen';
+                    btn.textContent = t(state, 'req_submit_button');
                     return;
                 }
                 tiqTrack('trainiq_aanvraag', { aanvraag_type: 'student', course: course.slug, email: body.email });
                 el.innerHTML =
                     '<div class="tiq-w-pref-success">'
                   + '<div class="tiq-w-pref-success-icon">✓</div>'
-                  + '<div class="tiq-w-pref-success-title">Aanvraag ontvangen</div>'
-                  + '<div class="tiq-w-pref-success-msg">' + escapeHtml(res.d.message || 'We nemen binnen 1 werkdag contact op om de sessie in te plannen.') + '</div>'
+                  + '<div class="tiq-w-pref-success-title">' + t(state, 'request_received_title') + '</div>'
+                  + '<div class="tiq-w-pref-success-msg">' + escapeHtml(res.d.message || t(state, 'contact_1day_schedule')) + '</div>'
                   + '</div>';
             })
             .catch(function () {
-                err.textContent = 'Netwerkfout, probeer opnieuw.';
+                err.textContent = t(state, 'network_error_retry');
                 err.style.display = 'block';
                 btn.disabled = false;
-                btn.textContent = 'Aanvraag indienen';
+                btn.textContent = t(state, 'req_submit_button');
             });
         });
     }
@@ -1810,13 +2312,13 @@
         const course = state.selectedCourse;
         let html = '<div class="tiq-w">';
         html += '<div class="tiq-w-back-row" style="padding: 10px 16px; border-bottom: 0.5px solid #e0ddd6;">';
-        html += '<span class="tiq-w-back-link" data-back="list">← Terug naar overzicht</span>';
+        html += '<span class="tiq-w-back-link" data-back="list">' + t(state, 'back_to_overview') + '</span>';
         html += cartChipHtml(state);
         html += '</div>';
         html += '<div class="tiq-w-header">';
         html += '<div class="tiq-w-title">' + escapeHtml(course.name) + '</div>';
         if (state.showPrice) {
-            html += '<div class="tiq-w-price">' + euro(course.price_excl_vat) + ' <span>excl. BTW</span></div>';
+            html += '<div class="tiq-w-price">' + formatPrice(state,course.price_excl_vat) + ' <span>' + t(state, 'excl_vat_note') + '</span></div>';
         }
         html += '</div>';
 
@@ -1888,12 +2390,13 @@
         let html = '<div class="tiq-w">';
         html += catalogBackRowHtml(state);
         html += '<div class="tiq-w-header">';
-        html += '<div class="tiq-w-title">' + escapeHtml(course.name) + '</div>';
+        html += '<div class="tiq-w-title">' + escapeHtml(course.name) + tiqDeliveryBadge(state, course) + '</div>';
         if (state.showPrice) {
-            html += '<div class="tiq-w-price">' + euro(course.price_excl_vat) + ' <span>excl. BTW</span></div>';
+            html += '<div class="tiq-w-price">' + formatPrice(state,course.price_excl_vat) + ' <span>' + t(state, 'excl_vat_note') + '</span></div>';
         }
         html += '</div>';
-        html += courseOptionsHtml(course, state.showPrice);
+        html += tiqBlendedNoteHtml(state, course);
+        html += courseOptionsHtml(state, course, state.showPrice);
 
         // Combi-bundle banner — when this course is part of a combi that
         // saves money, surface the bundle BEFORE the session list so the
@@ -1912,26 +2415,26 @@
                   + 'style="margin: 14px 18px 0; padding: 12px 14px; background: #FAEEDA; border: 0.5px solid #F4D6A3; border-radius: 10px; '
                   + 'display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">';
             html += '<div style="font-size: 13px; color: #854F0B; flex: 1; min-width: 0;">';
-            html += '<strong>Deze cursus zit in combi:</strong> ' + escapeHtml(combi.name);
+            html += '<strong>' + t(state, 'course_in_combi') + '</strong> ' + escapeHtml(combi.name);
             if (savings > 0 && state.showPrice) {
-                html += ' <span style="color:#2e7d32; font-weight: 600;">· bespaar ' + euro(savings) + '</span>';
+                html += ' <span style="color:#2e7d32; font-weight: 600;">' + escapeHtml(t(state, 'save_amount_inline', { amount: formatPrice(state,savings) })) + '</span>';
             }
             html += '<div style="font-size: 12px; color: #5f5e5a; margin-top: 2px;">'
-                  + combi.courses.length + ' cursussen samen, vaak goedkoper dan los boeken.'
+                  + escapeHtml(t(state, 'combi_together_cheaper', { n: combi.courses.length }))
                   + '</div>';
             html += '</div>';
             html += '<button type="button" class="tiq-w-combi-banner-btn" '
                   + 'style="padding: 9px 16px; font-size: 13px; font-weight: 600; background: #B97812; color: #fff; '
                   + 'border: none; border-radius: 8px; cursor: pointer; font-family: inherit; white-space: nowrap;">'
-                  + 'Bekijk combi →'
+                  + escapeHtml(t(state, 'view_combi_cta'))
                   + '</button>';
             html += '</div>';
         });
 
         if (dates.length === 0) {
             html += '<div class="tiq-w-empty">';
-            html += '<div class="tiq-w-empty-title">Geen geplande sessies</div>';
-            html += '<div class="tiq-w-empty-sub">Er staan op dit moment geen sessies op de planning voor deze cursus.</div>';
+            html += '<div class="tiq-w-empty-title">' + t(state, 'no_sessions_title') + '</div>';
+            html += '<div class="tiq-w-empty-sub">' + t(state, 'no_sessions_body') + '</div>';
             html += '</div>';
         } else {
             html += '<div class="tiq-w-list">';
@@ -1941,20 +2444,24 @@
                 const isToday = d.getTime() === today.getTime();
                 const dayLabel = DAY_NAMES_NL[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()];
                 html += '<div class="tiq-w-list-day">';
-                html += '<div class="tiq-w-list-day-head">' + dayLabel + (isToday ? ' · <strong>vandaag</strong>' : '') + '</div>';
+                html += '<div class="tiq-w-list-day-head">' + dayLabel + (isToday ? ' · <strong>' + t(state, 'today_label') + '</strong>' : '') + '</div>';
                 groups[dateStr].forEach(function (s) {
                     const slots = s.available_slots;
                     const inCart = cartAlreadyHasSession(state, s.id);
                     html += '<div class="tiq-w-list-row" data-id="' + s.id + '">';
                     html += '<div class="tiq-w-list-row-main">';
-                    html += '<div class="tiq-w-list-row-time">' + tiqWhenHtml(s) + '</div>';
-                    html += '<div class="tiq-w-list-row-meta">' + escapeHtml(s.location.city) + ' · ' + slots + ' plek' + (slots !== 1 ? 'ken' : '') + '</div>';
+                    html += '<div class="tiq-w-list-row-time">' + tiqWhenHtml(s)
+                          + (course.delivery_mode === 'hybrid'
+                              ? ' <span class="tiq-w-delivery tiq-w-delivery--hybrid">' + t(state, 'practical_day_badge') + '</span>'
+                              : '')
+                          + '</div>';
+                    html += '<div class="tiq-w-list-row-meta">' + escapeHtml(s.location.city) + ' · ' + t(state, slots !== 1 ? 'slots_other' : 'slots_one', { n: slots }) + '</div>';
                     html += tiqDaysDetails(s);
                     html += '</div>';
                     if (inCart) {
-                        html += '<button class="tiq-w-list-row-btn tiq-w-list-row-btn-disabled" disabled>In winkelmandje</button>';
+                        html += '<button class="tiq-w-list-row-btn tiq-w-list-row-btn-disabled" disabled>' + t(state, 'in_cart_btn') + '</button>';
                     } else {
-                        html += '<button class="tiq-w-list-row-btn">Toevoegen</button>';
+                        html += '<button class="tiq-w-list-row-btn">' + t(state, 'add_to_cart_btn') + '</button>';
                     }
                     html += '</div>';
                 });
@@ -1968,9 +2475,9 @@
         // de geplande lijst, ziet daarna pas dit als er niets bij past.
         if (course.allow_preferred_date_request) {
             html += '<div class="tiq-w-list-altdate">';
-            html += '<div class="tiq-w-list-altdate-q">Geen geschikte datum gevonden?</div>';
-            html += '<button type="button" class="tiq-w-list-altdate-btn">📅 Andere datum aanvragen</button>';
-            html += '<div class="tiq-w-list-altdate-hint">Kies een datum die jou past — wij plannen een sessie zo dichtbij mogelijk.</div>';
+            html += '<div class="tiq-w-list-altdate-q">' + t(state, 'no_suitable_date_q') + '</div>';
+            html += '<button type="button" class="tiq-w-list-altdate-btn">' + t(state, 'request_other_date_btn') + '</button>';
+            html += '<div class="tiq-w-list-altdate-hint">' + t(state, 'alt_date_hint') + '</div>';
             html += '</div>';
         }
 
@@ -1979,9 +2486,9 @@
         // Onafhankelijk van price_on_request: ook standaardprijs-cursussen
         // kunnen op deze manier incompany worden afgenomen.
         html += '<div class="tiq-w-list-incompany">';
-        html += '<div class="tiq-w-list-incompany-q">Als bedrijf aanvragen?</div>';
-        html += '<button type="button" class="tiq-w-list-incompany-btn">Aanvraag indienen voor je bedrijf</button>';
-        html += '<div class="tiq-w-list-incompany-hint">Vul de gegevens van het bedrijf en de cursisten in. Binnen 1 werkdag ontvang je een voorstel.</div>';
+        html += '<div class="tiq-w-list-incompany-q">' + t(state, 'request_as_company_q') + '</div>';
+        html += '<button type="button" class="tiq-w-list-incompany-btn">' + t(state, 'request_for_company_btn') + '</button>';
+        html += '<div class="tiq-w-list-incompany-hint">' + t(state, 'incompany_hint') + '</div>';
         html += '</div>';
 
         html += '</div>';
@@ -2083,10 +2590,10 @@
         function employeeRowHtml(idx, row) {
             return ''
                 + '<div class="tiq-w-emp-row" data-idx="' + idx + '" style="display: grid; grid-template-columns: 1fr 1fr 1.4fr auto; gap: 6px; align-items: center;">'
-                +   '<input class="tiq-w-emp-first" placeholder="Voornaam" value="' + escapeAttr(row.firstName) + '" style="padding: 8px 10px; font-size: 13px; border: 0.5px solid #e0ddd6; border-radius: 8px; font-family: inherit;">'
-                +   '<input class="tiq-w-emp-last"  placeholder="Achternaam" value="' + escapeAttr(row.lastName)  + '" style="padding: 8px 10px; font-size: 13px; border: 0.5px solid #e0ddd6; border-radius: 8px; font-family: inherit;">'
-                +   '<input class="tiq-w-emp-email" type="email" placeholder="E-mail" value="' + escapeAttr(row.email) + '" style="padding: 8px 10px; font-size: 13px; border: 0.5px solid #e0ddd6; border-radius: 8px; font-family: inherit;">'
-                +   '<button type="button" class="tiq-w-emp-remove" aria-label="Verwijderen" style="background: transparent; border: 0.5px solid #e0ddd6; border-radius: 8px; padding: 6px 9px; cursor: pointer; color: #A32D2D; font-size: 14px; line-height: 1;">×</button>'
+                +   '<input class="tiq-w-emp-first" placeholder="' + escapeAttr(t(state, 'field_first_name')) + '" value="' + escapeAttr(row.firstName) + '" style="padding: 8px 10px; font-size: 13px; border: 0.5px solid #e0ddd6; border-radius: 8px; font-family: inherit;">'
+                +   '<input class="tiq-w-emp-last"  placeholder="' + escapeAttr(t(state, 'field_last_name')) + '" value="' + escapeAttr(row.lastName)  + '" style="padding: 8px 10px; font-size: 13px; border: 0.5px solid #e0ddd6; border-radius: 8px; font-family: inherit;">'
+                +   '<input class="tiq-w-emp-email" type="email" placeholder="' + escapeAttr(t(state, 'field_email')) + '" value="' + escapeAttr(row.email) + '" style="padding: 8px 10px; font-size: 13px; border: 0.5px solid #e0ddd6; border-radius: 8px; font-family: inherit;">'
+                +   '<button type="button" class="tiq-w-emp-remove" aria-label="' + escapeAttr(t(state, 'aria_remove')) + '" style="background: transparent; border: 0.5px solid #e0ddd6; border-radius: 8px; padding: 6px 9px; cursor: pointer; color: #A32D2D; font-size: 14px; line-height: 1;">×</button>'
                 + '</div>';
         }
 
@@ -2116,10 +2623,10 @@
         }
 
         let html = '<div class="tiq-w">';
-        html += '<div class="tiq-w-header"><div class="tiq-w-title">' + escapeHtml(course.name) + ' — als bedrijf aanvragen</div></div>';
-        html += '<div class="tiq-w-slide-head"><button type="button" class="tiq-w-slide-back" id="tiq-br-back">← Terug</button></div>';
+        html += '<div class="tiq-w-header"><div class="tiq-w-title">' + escapeHtml(course.name) + ' ' + t(state, 'request_as_company_suffix') + '</div></div>';
+        html += '<div class="tiq-w-slide-head"><button type="button" class="tiq-w-slide-back" id="tiq-br-back">' + t(state, 'slide_back_generic') + '</button></div>';
         html += '<div style="padding: 14px 16px; background: var(--tiq-primary-tint, #E6F1FB); color: var(--tiq-primary, #185FA5); font-size: 12px; border-bottom: 0.5px solid var(--tiq-primary-tint-border, #b0d2f0);">'
-              + '<strong>Aanvraag voor je bedrijf.</strong> Vul de gegevens van het bedrijf en de cursisten in. Binnen 1 werkdag krijg je een voorstel met prijsopgave terug.'
+              + t(state, 'business_request_intro')
               + '</div>';
         html += '<div id="tiq-br-msg" style="display:none;"></div>';
 
@@ -2130,16 +2637,16 @@
 
         // Anti-spam: honeypot + form-loaded-at (both checked server-side).
         html += '<div aria-hidden="true" style="position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden;">';
-        html +=     '<label>Website (laat leeg)</label>';
+        html +=     '<label>' + t(state, 'honeypot_label') + '</label>';
         html +=     '<input type="text" name="website" tabindex="-1" autocomplete="off">';
         html += '</div>';
         html += '<input type="hidden" name="form_loaded_at" value="' + loadedAt + '">';
 
         // ─── Company section ──────────────────────────────────────────
-        html += '<div class="tiq-w-section-label">Bedrijf</div>';
-        html += '<div class="tiq-w-form-row"><label>Bedrijfsnaam *</label><input type="text" name="company_name" required></div>';
-        html += '<div class="tiq-w-form-row"><label>KvK-nummer (optioneel)</label><input type="text" name="kvk_number"></div>';
-        html += '<div class="tiq-w-form-row"><label>Naam contactpersoon *</label><input type="text" name="contact_name" required></div>';
+        html += '<div class="tiq-w-section-label">' + t(state, 'section_company') + '</div>';
+        html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_company_full_name') + ' *</label><input type="text" name="company_name" required></div>';
+        html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_kvk_number') + '</label><input type="text" name="kvk_number"></div>';
+        html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_contact_name') + ' *</label><input type="text" name="contact_name" required></div>';
         html += '<div class="tiq-w-form-row-split">';
         html += '<div><label>' + t(state, 'field_email') + ' *</label><input type="email" name="email" required placeholder="' + t(state, 'placeholder_email') + '"></div>';
         html += '<div><label>' + t(state, 'field_phone') + ' *</label><input type="tel" name="phone" required placeholder="' + t(state, 'placeholder_phone') + '"></div>';
@@ -2148,39 +2655,39 @@
         // Factuuradres — required so the invoice can be issued to the
         // bookkeeping system (Informer needs street/house number/postcode/city
         // on the relation; without it the invoice can't be pushed).
-        html += '<div class="tiq-w-section-label">Factuuradres</div>';
+        html += '<div class="tiq-w-section-label">' + t(state, 'section_invoice_address') + '</div>';
         html += '<div class="tiq-w-form-row-split">';
-        html += '<div><label>Straat *</label><input type="text" name="street" required></div>';
-        html += '<div><label>Huisnummer *</label><input type="text" name="house_number" required></div>';
+        html += '<div><label>' + t(state, 'field_street') + ' *</label><input type="text" name="street" required></div>';
+        html += '<div><label>' + t(state, 'field_house_number_full') + ' *</label><input type="text" name="house_number" required></div>';
         html += '</div>';
         html += '<div class="tiq-w-form-row-split">';
-        html += '<div><label>Postcode *</label><input type="text" name="postal_code" required></div>';
-        html += '<div><label>Plaats *</label><input type="text" name="city" required></div>';
+        html += '<div><label>' + t(state, 'field_postal_code') + ' *</label><input type="text" name="postal_code" required></div>';
+        html += '<div><label>' + t(state, 'field_city') + ' *</label><input type="text" name="city" required></div>';
         html += '</div>';
 
         // ─── Locatie ──────────────────────────────────────────────────
-        html += '<div class="tiq-w-section-label">Locatie</div>';
+        html += '<div class="tiq-w-section-label">' + t(state, 'section_location') + '</div>';
         html += '<div class="tiq-w-form-row">';
-        html += '<label>Locatie *</label>';
-        html += '<select name="location_id" id="tiq-br-location"><option value="">Locaties laden…</option></select>';
+        html += '<label>' + t(state, 'section_location') + ' *</label>';
+        html += '<select name="location_id" id="tiq-br-location"><option value="">' + escapeHtml(t(state, 'locations_loading')) + '</option></select>';
         html += '</div>';
 
         // ─── Cursisten ────────────────────────────────────────────────
-        html += '<div class="tiq-w-section-label">Cursisten</div>';
+        html += '<div class="tiq-w-section-label">' + t(state, 'section_students') + '</div>';
         html += '<div id="tiq-br-employees" style="display: flex; flex-direction: column; gap: 6px;"></div>';
-        html += '<button type="button" id="tiq-br-emp-add" style="align-self: flex-start; padding: 8px 12px; font-size: 13px; background: transparent; color: var(--tiq-primary, #185FA5); border: 0.5px dashed var(--tiq-primary, #185FA5); border-radius: 8px; cursor: pointer; font-family: inherit;">+ Cursist toevoegen</button>';
+        html += '<button type="button" id="tiq-br-emp-add" style="align-self: flex-start; padding: 8px 12px; font-size: 13px; background: transparent; color: var(--tiq-primary, #185FA5); border: 0.5px dashed var(--tiq-primary, #185FA5); border-radius: 8px; cursor: pointer; font-family: inherit;">' + t(state, 'add_student_btn') + '</button>';
 
         // ─── Voorkeur + bericht ───────────────────────────────────────
-        html += '<div class="tiq-w-form-row"><label>Voorkeursdatum *</label>';
+        html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_preferred_date') + ' *</label>';
         html += '<div class="tiq-datepicker" data-datepicker style="position: relative;">';
         html += '<input type="text" class="tiq-dp-display" placeholder="' + t(state, 'placeholder_dob_pick') + '" style="cursor: pointer;">';
         html += '<input type="hidden" name="preferred_date" class="tiq-dp-value">';
         html += '<div class="tiq-dp-popover" style="display:none;"></div>';
         html += '</div>';
         html += '</div>';
-        html += '<div class="tiq-w-form-row"><label>Bericht / specifieke wensen (optioneel)</label><textarea name="message" rows="3"></textarea></div>';
+        html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_message_wishes') + '</label><textarea name="message" rows="3"></textarea></div>';
 
-        html += '<button type="submit" class="tiq-w-submit">Aanvraag versturen</button>';
+        html += '<button type="submit" class="tiq-w-submit">' + t(state, 'req_send_button') + '</button>';
         html += '</form>';
         html += '</div>';
         container.innerHTML = html;
@@ -2199,13 +2706,13 @@
             let opts = '';
             rows.forEach(function (loc) {
                 const label = (loc.city ? loc.city : '') + (loc.name ? (loc.city ? ' — ' : '') + loc.name : '');
-                opts += '<option value="' + loc.id + '">' + escapeHtml(label || ('Locatie ' + loc.id)) + '</option>';
+                opts += '<option value="' + loc.id + '">' + escapeHtml(label || t(state, 'location_fallback', { n: loc.id })) + '</option>';
             });
             // Final option — null location_id, server treats as isIncompany=true.
-            opts += '<option value="">Op locatie bij ons bedrijf (incompany)</option>';
+            opts += '<option value="">' + escapeHtml(t(state, 'onsite_incompany_option')) + '</option>';
             locSelect.innerHTML = opts;
         }).catch(function () {
-            locSelect.innerHTML = '<option value="">Op locatie bij ons bedrijf (incompany)</option>';
+            locSelect.innerHTML = '<option value="">' + escapeHtml(t(state, 'onsite_incompany_option')) + '</option>';
         });
 
         container.querySelector('#tiq-br-back').addEventListener('click', function () {
@@ -2250,12 +2757,12 @@
                 msg.style.background = '#FCEBEB';
                 msg.style.color = '#A32D2D';
                 msg.style.fontSize = '12px';
-                msg.textContent = 'Selecteer een voorkeursdatum.';
+                msg.textContent = t(state, 'select_preferred_date');
                 return;
             }
 
             const btn = form.querySelector('button[type="submit"]');
-            btn.disabled = true; btn.textContent = 'Versturen...';
+            btn.disabled = true; btn.textContent = t(state, 'sending_ellipsis');
 
             apiPost(state, '/api/cursussen/' + course.slug + '/incompany-aanvraag', payload)
                 .then(function (data) {
@@ -2264,8 +2771,8 @@
                         container.innerHTML = '<div class="tiq-w">'
                             + '<div class="tiq-w-after-add" style="padding: 32px 20px; text-align: center;">'
                             + '<div class="tiq-w-after-add-icon">✓</div>'
-                            + '<div class="tiq-w-after-add-title" style="margin-top: 12px;">Bedankt!</div>'
-                            + '<div class="tiq-w-after-add-sub">' + escapeHtml(data.message || 'We nemen binnen 1 werkdag contact op.') + '</div>'
+                            + '<div class="tiq-w-after-add-title" style="margin-top: 12px;">' + t(state, 'thanks_title') + '</div>'
+                            + '<div class="tiq-w-after-add-sub">' + escapeHtml(data.message || t(state, 'contact_1day')) + '</div>'
                             + '</div></div>';
                     } else {
                         msg.style.display = 'block';
@@ -2274,8 +2781,8 @@
                         msg.style.color = '#A32D2D';
                         msg.style.fontSize = '12px';
                         msg.style.borderBottom = '0.5px solid #f0c5c5';
-                        msg.textContent = (data && data.error) || 'Er ging iets mis. Probeer het opnieuw.';
-                        btn.disabled = false; btn.textContent = 'Aanvraag versturen';
+                        msg.textContent = (data && data.error) || t(state, 'generic_error_retry_2');
+                        btn.disabled = false; btn.textContent = t(state, 'req_send_button');
                     }
                 })
                 .catch(function () {
@@ -2284,8 +2791,8 @@
                     msg.style.background = '#FCEBEB';
                     msg.style.color = '#A32D2D';
                     msg.style.fontSize = '12px';
-                    msg.textContent = 'Kon de aanvraag niet versturen. Probeer het opnieuw.';
-                    btn.disabled = false; btn.textContent = 'Aanvraag versturen';
+                    msg.textContent = t(state, 'request_send_failed');
+                    btn.disabled = false; btn.textContent = t(state, 'req_send_button');
                 });
         });
     }
@@ -2297,10 +2804,10 @@
         const label = d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + ' ' + d.getFullYear();
 
         let html = '<div class="tiq-w-slide-head">';
-        html += '<button type="button" class="tiq-w-slide-back">← Terug naar kalender</button>';
+        html += '<button type="button" class="tiq-w-slide-back">' + t(state, 'back_to_calendar') + '</button>';
         html += '<span class="tiq-w-slide-date">' + label + '</span>';
         html += '</div>';
-        html += courseOptionsHtml(state.selectedCourse, state.showPrice);
+        html += courseOptionsHtml(state, state.selectedCourse, state.showPrice);
         html += '<div class="tiq-w-sessions">';
         sessions.forEach(function (s) {
             const slots = s.available_slots;
@@ -2308,8 +2815,8 @@
             html += '<div class="tiq-w-session-time">' + tiqWhenHtml(s) + '</div>';
             html += '<div class="tiq-w-session-loc">' + escapeHtml(s.location.city) + '</div>';
             html += tiqDaysDetails(s);
-            html += '<div class="tiq-w-session-slots">' + slots + ' plek' + (slots > 1 ? 'ken' : '') + '</div>';
-            html += '<button class="tiq-w-book-btn">Toevoegen</button>';
+            html += '<div class="tiq-w-session-slots">' + t(state, slots > 1 ? 'slots_other' : 'slots_one', { n: slots }) + '</div>';
+            html += '<button class="tiq-w-book-btn">' + t(state, 'add_to_cart_btn') + '</button>';
             html += '</div>';
         });
         html += '</div>';
@@ -2327,7 +2834,7 @@
             btn.addEventListener('click', function () {
                 const sessionId = parseInt(btn.closest('.tiq-w-session').dataset.id);
                 if (cartAlreadyHasSession(state, sessionId)) {
-                    alert('Deze sessie staat al in je boeking.');
+                    alert(t(state, 'session_already_in_booking'));
                     return;
                 }
                 const session = sessions.find(function (s) { return s.id === sessionId; });
@@ -2362,7 +2869,7 @@
      * session in dezelfde combi (zie ciCombiUpdateOptionStates).
      */
     function loadCombiUpcoming(state, container) {
-        container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">Laden...</div></div>';
+        container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">' + t(state, 'state_loading') + '</div></div>';
         const combi = state.selectedCombi;
         const todayStr = todayDateString();
 
@@ -2381,7 +2888,7 @@
             });
             renderCombiPicker(state, container);
         }).catch(function () {
-            container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">Kon beschikbaarheid niet laden.</p></div>';
+            container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">' + t(state, 'err_availability_load') + '</p></div>';
         });
     }
 
@@ -2406,14 +2913,14 @@
         html += '<div class="tiq-w-header">';
         html += '<div class="tiq-w-title">' + escapeHtml(combi.name) + '</div>';
         if (state.showPrice) {
-            html += '<div class="tiq-w-price">' + euro(combi.discounted_price_excl_vat) + ' <span>excl. BTW · combi</span></div>';
+            html += '<div class="tiq-w-price">' + formatPrice(state,combi.discounted_price_excl_vat) + ' <span>' + t(state, 'excl_vat_combi_note') + '</span></div>';
         }
         html += '</div>';
 
         if (state.showPrice) {
             const savings = parseFloat(combi.savings_excl_vat);
             if (savings > 0) {
-                html += '<div style="padding: 10px 20px; font-size: 13px; color:#2e7d32; background: #f1f8ea; border-bottom: 0.5px solid #e0ddd6;">Je bespaart ' + euro(savings) + ' t.o.v. losse cursussen</div>';
+                html += '<div style="padding: 10px 20px; font-size: 13px; color:#2e7d32; background: #f1f8ea; border-bottom: 0.5px solid #e0ddd6;">' + escapeHtml(t(state, 'savings_vs_separate', { amount: formatPrice(state,savings) })) + '</div>';
             }
         }
         if (combi.description) {
@@ -2435,7 +2942,7 @@
                     value: s.id,
                     label: formatDutchDate(s.date) + ' · ' + s.start_time + '–' + s.end_time
                          + ' · ' + s.location.city
-                         + ' · ' + s.available_slots + ' plek' + (s.available_slots !== 1 ? 'ken' : ''),
+                         + ' · ' + t(state, s.available_slots !== 1 ? 'slots_other' : 'slots_one', { n: s.available_slots }),
                     data: [
                         { key: 'date',  value: s.date },
                         { key: 'start', value: s.start_time },
@@ -2443,15 +2950,15 @@
                     ],
                 };
             });
-            html += wselHtml('combi-sess-' + course.id, opts, { placeholder: '— kies een sessie —' });
+            html += wselHtml('combi-sess-' + course.id, opts, { placeholder: t(state, 'choose_session_placeholder') });
             if (sessions.length === 0) {
-                html += '<div style="font-size: 11px; color: #A32D2D; margin-top: 4px;">Geen geplande sessies in de komende 90 dagen.</div>';
+                html += '<div style="font-size: 11px; color: #A32D2D; margin-top: 4px;">' + t(state, 'no_sessions_90days') + '</div>';
             }
             html += '</div>';
         });
 
         // Submit
-        html += '<button type="button" class="tiq-w-add-combi-btn" disabled>Toevoegen aan boeking</button>';
+        html += '<button type="button" class="tiq-w-add-combi-btn" disabled>' + t(state, 'add_to_booking_btn') + '</button>';
         html += '<div class="tiq-w-combi-overlap-hint" style="display:none; font-size: 12px; color: #A32D2D; padding: 8px 10px; background: #FCEBEB; border-radius: 6px;"></div>';
         html += '</div>';
 
@@ -2468,7 +2975,7 @@
         const selects = pickerEls.map(function (p) { return p.querySelector('.tiq-w-sel'); }).filter(Boolean);
         const btn = container.querySelector('.tiq-w-add-combi-btn');
 
-        const refresh = function () { ciCombiUpdateOptionStates(combi, selects, container, btn); };
+        const refresh = function () { ciCombiUpdateOptionStates(state, combi, selects, container, btn); };
         wselInit(container, refresh);
         refresh();
 
@@ -2479,7 +2986,7 @@
         if (!hasAnyOptions) {
             const hint = container.querySelector('.tiq-w-combi-overlap-hint');
             hint.style.display = 'block';
-            hint.textContent = 'Geen van de cursussen heeft de komende 90 dagen geplande sessies.';
+            hint.textContent = t(state, 'no_courses_have_sessions');
             btn.disabled = true;
         }
 
@@ -2491,7 +2998,7 @@
      * met een reeds gekozen sessie. Twee sessies overlappen iff dezelfde
      * dag én [start, end) intervals snijden.
      */
-    function ciCombiUpdateOptionStates(combi, selects, container, btn) {
+    function ciCombiUpdateOptionStates(state, combi, selects, container, btn) {
         // Collect picked sessions per select.
         const picked = selects.map(function (root) {
             const opt = wselGetSelectedOption(root);
@@ -2511,7 +3018,7 @@
                         conflict = true; break;
                     }
                 }
-                wselSetOptionDisabled(opt, conflict, ' · niet beschikbaar');
+                wselSetOptionDisabled(opt, conflict, t(state, 'option_unavailable_suffix'));
             });
         });
 
@@ -2530,7 +3037,7 @@
         });
         if (stuck) {
             hint.style.display = 'block';
-            hint.textContent = 'Eén van de gekozen sessies overlapt met een andere — kies een andere datum/tijd.';
+            hint.textContent = t(state, 'sessions_overlap_hint');
         } else {
             hint.style.display = 'none';
         }
@@ -2566,7 +3073,7 @@
             .map(function (p) { return p.session.session_id; })
             .find(function (sid) { return cartAlreadyHasSession(state, sid); });
         if (collidingSid !== undefined) {
-            alert('Een van de sessies in deze combi staat al in je boeking.');
+            alert(t(state, 'combi_session_already_booked'));
             return;
         }
 
@@ -2595,7 +3102,7 @@
 
     function loadCombiMonth(state, container, partial) {
         if (!partial) {
-            container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">Laden...</div></div>';
+            container.innerHTML = '<div class="tiq-w"><div class="tiq-w-loading">' + t(state, 'state_loading') + '</div></div>';
         }
         const monthStr = state.year + '-' + String(state.month + 1).padStart(2, '0');
         const combi = state.selectedCombi;
@@ -2623,9 +3130,9 @@
                 const calEl = container.querySelector('#tiq-calendar');
                 if (calEl) calEl.style.opacity = '';
                 container.querySelectorAll('.tiq-w-nav-btn').forEach(function (b) { b.disabled = false; });
-                alert('Kon beschikbaarheid niet laden.');
+                alert(t(state, 'err_availability_load'));
             } else {
-                container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">Kon beschikbaarheid niet laden.</p></div>';
+                container.innerHTML = '<div class="tiq-w"><p class="tiq-w-error">' + t(state, 'err_availability_load') + '</p></div>';
             }
         });
     }
@@ -2679,14 +3186,14 @@
         html += '<div class="tiq-w-header">';
         html += '<div class="tiq-w-title">' + escapeHtml(combi.name) + '</div>';
         if (state.showPrice) {
-            html += '<div class="tiq-w-price">' + euro(combi.discounted_price_excl_vat) + ' <span>excl. BTW · combi</span></div>';
+            html += '<div class="tiq-w-price">' + formatPrice(state,combi.discounted_price_excl_vat) + ' <span>' + t(state, 'excl_vat_combi_note') + '</span></div>';
         }
         html += '</div>';
 
         if (state.showPrice) {
             const savings = parseFloat(combi.savings_excl_vat);
             if (savings > 0) {
-                html += '<div style="padding: 10px 20px; font-size: 13px; color:#2e7d32; background: #f1f8ea; border-bottom: 0.5px solid #e0ddd6;">Je bespaart ' + euro(savings) + ' t.o.v. losse cursussen</div>';
+                html += '<div style="padding: 10px 20px; font-size: 13px; color:#2e7d32; background: #f1f8ea; border-bottom: 0.5px solid #e0ddd6;">' + escapeHtml(t(state, 'savings_vs_separate', { amount: formatPrice(state,savings) })) + '</div>';
             }
         }
 
@@ -2747,7 +3254,7 @@
         }
 
         let html = '<div class="tiq-w-slide-head">';
-        html += '<button type="button" class="tiq-w-slide-back">← Terug naar kalender</button>';
+        html += '<button type="button" class="tiq-w-slide-back">' + t(state, 'back_to_calendar') + '</button>';
         html += '<span class="tiq-w-slide-date">' + label + '</span>';
         html += '</div>';
         html += '<div style="padding: 0 16px 16px;">';
@@ -2757,37 +3264,37 @@
             html += '<div class="tiq-w-combi-picker">';
             html += '<label>' + escapeHtml(course.name) + '</label>';
             html += '<select data-course-id="' + course.id + '" class="tiq-w-combi-sel">';
-            html += '<option value="">— kies een sessie —</option>';
+            html += '<option value="">' + escapeHtml(t(state, 'choose_session_placeholder')) + '</option>';
             sessions.forEach(function (s) {
-                html += '<option value="' + s.session_id + '">' + s.start_time + '–' + s.end_time + ' · ' + escapeHtml(s.city) + ' · ' + s.available_slots + ' plek(ken)</option>';
+                html += '<option value="' + s.session_id + '">' + s.start_time + '–' + s.end_time + ' · ' + escapeHtml(s.city) + ' · ' + s.available_slots + ' ' + escapeHtml(t(state, 'slots_suffix_static')) + '</option>';
             });
             html += '</select>';
             html += '</div>';
         });
 
         if (combi.recommended_courses.length > 0) {
-            html += '<div class="tiq-w-addon-title">Ook interessant (optioneel)</div>';
+            html += '<div class="tiq-w-addon-title">' + t(state, 'also_interesting') + '</div>';
             combi.recommended_courses.forEach(function (r) {
                 const sessions = (state.addonAvailability[r.id] || []).filter(function (s) {
                     return s.date === state.combiSelectedDate && s.availability !== 'full';
                 });
                 html += '<div class="tiq-w-combi-picker">';
-                html += '<label><input type="checkbox" class="tiq-w-addon-chk" data-course-id="' + r.id + '"> ' + escapeHtml(r.name) + (state.showPrice ? ' (+' + euro(r.price_excl_vat) + ')' : '') + '</label>';
+                html += '<label><input type="checkbox" class="tiq-w-addon-chk" data-course-id="' + r.id + '"> ' + escapeHtml(r.name) + (state.showPrice ? ' (+' + formatPrice(state,r.price_excl_vat) + ')' : '') + '</label>';
                 if (sessions.length > 0) {
                     html += '<select data-course-id="' + r.id + '" class="tiq-w-addon-sel" disabled>';
-                    html += '<option value="">— kies sessie —</option>';
+                    html += '<option value="">' + escapeHtml(t(state, 'choose_session_placeholder_short')) + '</option>';
                     sessions.forEach(function (s) {
                         html += '<option value="' + s.id + '">' + s.start_time + '–' + s.end_time + ' · ' + escapeHtml(s.location.city) + '</option>';
                     });
                     html += '</select>';
                 } else {
-                    html += '<div style="font-size: 12px; color: #888; margin-top: 2px;">Geen beschikbare sessie op deze dag</div>';
+                    html += '<div style="font-size: 12px; color: #888; margin-top: 2px;">' + t(state, 'no_session_today') + '</div>';
                 }
                 html += '</div>';
             });
         }
 
-        html += '<button class="tiq-w-add-combi-btn" disabled>Toevoegen aan boeking</button>';
+        html += '<button class="tiq-w-add-combi-btn" disabled>' + t(state, 'add_to_booking_btn') + '</button>';
         html += '</div>';
         el.innerHTML = html;
 
@@ -2828,8 +3335,8 @@
         html += '<span class="tiq-w-slide-date">' + dateLabel + '</span>';
         html += '</div>';
         html += '<div class="tiq-w-pref-intro">';
-        html += '<strong>Geen geplande sessies op deze datum.</strong><br>';
-        html += 'Eén of meer onderdelen van <em>' + escapeHtml(combi.name) + '</em> staan nog niet ingepland. Vul je gegevens in en we plannen de combi op de gewenste datum, of zo dicht mogelijk bij je keuze.';
+        html += '<strong>' + t(state, 'no_sessions_this_date') + '</strong><br>';
+        html += t(state, 'combi_unscheduled_explainer', { name: escapeHtml(combi.name) });
         html += '</div>';
         html += '<form class="tiq-w-pref-form tiq-w-combi-pref-form">';
         html += '<div class="tiq-w-pref-row"><label>' + t(state, 'field_first_name') + ' *</label><input type="text" name="first_name" required placeholder="' + t(state, 'placeholder_first_name') + '"></div>';
@@ -2847,7 +3354,7 @@
         html += '<div class="tiq-w-pref-row"><label>' + t(state, 'field_company_name') + '</label><input type="text" name="company_name"></div>';
         html += '<div class="tiq-w-pref-row"><label>' + t(state, 'field_note') + '</label><textarea name="notes" rows="2"></textarea></div>';
         html += '<input type="hidden" name="preferred_date" value="' + state.combiSelectedDate + '">';
-        html += '<button type="submit" class="tiq-w-pref-submit">Aanvraag versturen</button>';
+        html += '<button type="submit" class="tiq-w-pref-submit">' + t(state, 'req_send_button') + '</button>';
         html += '<div class="tiq-w-pref-err" style="display:none"></div>';
         html += '</form>';
         el.innerHTML = html;
@@ -2868,7 +3375,7 @@
             const err = form.querySelector('.tiq-w-pref-err');
             err.style.display = 'none';
             btn.disabled = true;
-            btn.textContent = 'Bezig…';
+            btn.textContent = t(state, 'busy_ellipsis');
 
             const body = {};
             new FormData(form).forEach(function (v, k) { body[k] = v; });
@@ -2881,10 +3388,10 @@
             .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
             .then(function (res) {
                 if (!res.ok || !res.d.success) {
-                    err.textContent = (res.d && res.d.error) || 'Aanvraag mislukt, probeer opnieuw.';
+                    err.textContent = (res.d && res.d.error) || t(state, 'request_failed_retry');
                     err.style.display = 'block';
                     btn.disabled = false;
-                    btn.textContent = 'Aanvraag versturen';
+                    btn.textContent = t(state, 'req_send_button');
                     return;
                 }
                 // Success — render a simple confirmation. No payment
@@ -2893,15 +3400,15 @@
                 el.innerHTML =
                     '<div class="tiq-w-done">'
                   + '<div class="tiq-w-done-icon">✓</div>'
-                  + '<div class="tiq-w-done-title">Bedankt!</div>'
-                  + '<div class="tiq-w-done-text">' + escapeHtml(res.d.message || 'Aanvraag ontvangen.') + '</div>'
+                  + '<div class="tiq-w-done-title">' + t(state, 'thanks_title') + '</div>'
+                  + '<div class="tiq-w-done-text">' + escapeHtml(res.d.message || t(state, 'request_received')) + '</div>'
                   + '</div>';
             })
             .catch(function () {
-                err.textContent = 'Netwerkfout, probeer opnieuw.';
+                err.textContent = t(state, 'network_error_retry');
                 err.style.display = 'block';
                 btn.disabled = false;
-                btn.textContent = 'Aanvraag versturen';
+                btn.textContent = t(state, 'req_send_button');
             });
         });
     }
@@ -2951,14 +3458,14 @@
         // or if any of the picked sessions (main or add-on) collides with
         // an item already in the cart.
         if (cartAlreadyHasCombi(state, combi.slug, state.combiSelectedDate)) {
-            alert('Deze combi staat al in je boeking voor deze datum.');
+            alert(t(state, 'combi_already_booked_date'));
             return;
         }
         const collidingSid = pickedSessions.map(function (p) { return p.session.session_id; })
             .concat(pickedAddons.map(function (a) { return a.session.id; }))
             .find(function (sid) { return cartAlreadyHasSession(state, sid); });
         if (collidingSid !== undefined) {
-            alert('Een van de sessies in deze combi staat al in je boeking.');
+            alert(t(state, 'combi_session_already_booked'));
             return;
         }
 
@@ -3038,11 +3545,11 @@
         html += '</div>';
 
         html += '<div class="tiq-w-legend">';
-        html += '<span><span class="tiq-w-swatch tiq-w-sw-green"></span> Beschikbaar</span>';
-        html += '<span><span class="tiq-w-swatch tiq-w-sw-orange"></span> Bijna vol</span>';
-        html += '<span><span class="tiq-w-swatch tiq-w-sw-red"></span> Vol</span>';
+        html += '<span><span class="tiq-w-swatch tiq-w-sw-green"></span> ' + t(state, 'legend_available') + '</span>';
+        html += '<span><span class="tiq-w-swatch tiq-w-sw-orange"></span> ' + t(state, 'legend_almost_full') + '</span>';
+        html += '<span><span class="tiq-w-swatch tiq-w-sw-red"></span> ' + t(state, 'legend_full') + '</span>';
         if (allowPreferred) {
-            html += '<span><span class="tiq-w-swatch tiq-w-sw-blue"></span> Voorkeursdatum</span>';
+            html += '<span><span class="tiq-w-swatch tiq-w-sw-blue"></span> ' + t(state, 'legend_preferred') + '</span>';
         }
         html += '</div>';
         html += '</div>';
@@ -3088,8 +3595,8 @@
         let html = '<div class="tiq-w-modal" id="tiq-checkout-modal">';
         html += '<div class="tiq-w-modal-card">';
         html += '<div class="tiq-w-modal-head">';
-        html += '<div class="tiq-w-modal-title">Jouw gegevens</div>';
-        html += '<button type="button" class="tiq-w-modal-close" aria-label="Sluiten">×</button>';
+        html += '<div class="tiq-w-modal-title">' + t(state, 'checkout_title') + '</div>';
+        html += '<button type="button" class="tiq-w-modal-close" aria-label="' + escapeAttr(t(state, 'cta_close')) + '">×</button>';
         html += '</div>';
 
         html += '<div class="tiq-w-modal-body">';
@@ -3100,7 +3607,7 @@
                 let optSuffix = '';
                 (item.options || []).forEach(function (o) { optSuffix += ' + ' + escapeHtml(o.name); });
                 if (item.session.elearning) {
-                    html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">— e-learning</span></div>';
+                    html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">' + t(state, 'elearning_suffix') + '</span></div>';
                 } else {
                     const d = new Date(item.session.date + 'T00:00:00');
                     html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">— ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + '</span></div>';
@@ -3109,11 +3616,11 @@
                 const d = new Date(item.date + 'T00:00:00');
                 html += '<div>' + escapeHtml(item.combi.name) + ' <span style="color:#888;">— ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + '</span></div>';
             }
-            if (state.showPrice) html += '<div>' + euro(cartItemTotal(item)) + '</div>';
+            if (state.showPrice) html += '<div>' + formatPrice(state,cartItemTotal(item)) + '</div>';
             html += '</div>';
         });
         if (state.showPrice) {
-            html += '<div class="tiq-w-sum-total"><strong>Totaal excl. BTW</strong><strong>' + euro(cartTotal(state)) + '</strong></div>';
+            html += '<div class="tiq-w-sum-total"><strong>' + t(state, 'summary_total_excl_vat') + '</strong><strong>' + formatPrice(state,cartTotal(state)) + '</strong></div>';
         }
         html += '</div>';
 
@@ -3208,35 +3715,33 @@
 
             apiPost(state, '/api/boekingen', body)
                 .then(function (result) {
-                    if (result.payment_url) {
-                        // Redirect straight to the payment provider's
-                        // checkout URL (Mollie/Stripe/etc). Only the
-                        // "manual" fallback (no gateway configured) falls
-                        // back to our in-widget "Boeking aangemaakt"
-                        // screen, which shows a link to the local pending
-                        // page instead of an iDEAL/card form.
-                        if (result.provider && result.provider !== 'manual') {
-                            window.location.href = result.payment_url;
-                            return;
-                        }
-                        // Inline "Boeking aangemaakt" path (manual/no-gateway
-                        // bookings + the agency's free test booking). Paid
-                        // bookings redirect to Mollie above and fire their
-                        // purchase conversion on the return page instead.
+                    // Paid gateway (Mollie/Stripe/Informer-direct): redirect
+                    // straight to the checkout URL.
+                    if (result.payment_url && result.provider && result.provider !== 'manual') {
+                        window.location.href = result.payment_url;
+                        return;
+                    }
+                    // Free (€0) or manual/no-gateway booking: confirm inline
+                    // ("Boeking aangemaakt") and fire the purchase conversion
+                    // on the page. A free booking has no invoice and nothing
+                    // to pay. Paid gateway bookings fire theirs on the return
+                    // page instead.
+                    if (result.free || result.payment_url || result.provider === 'manual') {
                         tiqTrack('trainiq_booking', {
                             transaction_id: result.booking_id || result.id,
-                            value: result.total || result.amount,
+                            value: result.total_amount || result.total || result.amount,
                             currency: 'EUR',
                             email: body.email,
                         });
                         state.bookingResult = result;
                         state.step = 'done';
                         render(state, container);
-                    } else {
-                        alert(result.error || t(state, 'error_generic'));
-                        submitBtn.disabled = false;
-                        submitBtn.textContent = t(state, 'cta_book_and_pay');
+                        return;
                     }
+                    // Genuine failure — no booking created.
+                    alert(result.error || t(state, 'error_generic'));
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = t(state, 'cta_book_and_pay');
                 })
                 .catch(function () {
                     alert(t(state, 'error_generic'));
@@ -3256,25 +3761,31 @@
         // link found → fall back to email + pending page.
         const isInformerDirect = provider === 'informer_direct';
         const isInformerFallback = provider === 'informer';
+        const isFree = !!result.free; // gratis boeking: geen factuur, niets te betalen
 
         let html = '<div class="tiq-w">';
         html += '<div class="tiq-w-done">';
         html += '<div class="tiq-w-done-icon">✓</div>';
-        html += '<div class="tiq-w-done-title">Boeking aangemaakt!</div>';
+        html += '<div class="tiq-w-done-title">' + (isFree ? t(state, 'booking_confirmed_title') : t(state, 'booking_created_title')) + '</div>';
 
-        if (isInformerDirect) {
-            html += '<div class="tiq-w-done-text">Rond je betaling af om je boeking te bevestigen.</div>';
+        if (isFree) {
+            html += '<div class="tiq-w-done-text">' + t(state, 'booking_confirmed_text') + '</div>';
+        } else if (isInformerDirect) {
+            html += '<div class="tiq-w-done-text">' + t(state, 'complete_payment_text') + '</div>';
         } else if (isInformerFallback) {
-            html += '<div class="tiq-w-done-text">Je ontvangt per e-mail een factuur met iDEAL-betaallink om je boeking te bevestigen.</div>';
-            html += '<div class="tiq-w-alert-warn"><strong>Let op:</strong> je boeking is pas bevestigd zodra je hebt betaald.</div>';
+            html += '<div class="tiq-w-done-text">' + t(state, 'invoice_email_text') + '</div>';
+            html += '<div class="tiq-w-alert-warn">' + t(state, 'payment_pending_warning') + '</div>';
         } else {
-            html += '<div class="tiq-w-done-text">Rond je betaling af om je boeking te bevestigen.</div>';
+            html += '<div class="tiq-w-done-text">' + t(state, 'complete_payment_text') + '</div>';
         }
 
-        const btnLabel = isInformerFallback ? 'Factuur bekijken' : 'Betalen via iDEAL';
-        html += '<a href="' + escapeAttr(result.payment_url) + '" class="tiq-w-pay-btn">' + btnLabel + '</a>';
+        // Gratis boekingen hebben geen betaalstap → geen betaalknop.
+        if (!isFree) {
+            const btnLabel = isInformerFallback ? t(state, 'view_invoice_btn') : t(state, 'pay_ideal_btn');
+            html += '<a href="' + escapeAttr(result.payment_url) + '" class="tiq-w-pay-btn">' + escapeHtml(btnLabel) + '</a>';
+        }
         if (result.invoice_number) {
-            html += '<div class="tiq-w-done-ref">Factuur: ' + escapeHtml(result.invoice_number) + '</div>';
+            html += '<div class="tiq-w-done-ref">' + escapeHtml(t(state, 'invoice_ref_prefix', { number: result.invoice_number })) + '</div>';
         }
         html += '</div></div>';
         container.innerHTML = html;
