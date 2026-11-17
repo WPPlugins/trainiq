@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Trainiq
  * Description: Integreer het Trainiq boekingssysteem in je WordPress website.
- * Version: 1.1.3
+ * Version: 2.0.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Trainiq B.V.
@@ -10,6 +10,7 @@
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: trainiq
+ * Domain Path: /languages
  */
 
 if (!defined('ABSPATH')) exit;
@@ -29,14 +30,20 @@ require_once TRAINIQ_PATH . 'src/Settings.php';
 require_once TRAINIQ_PATH . 'src/Api.php';
 require_once TRAINIQ_PATH . 'src/Shortcode.php';
 require_once TRAINIQ_PATH . 'src/Block.php';
+require_once TRAINIQ_PATH . 'src/Snippets.php';
+require_once TRAINIQ_PATH . 'src/SnippetBlocks.php';
 require_once TRAINIQ_PATH . 'src/Elementor.php';
 
 add_action('init', function () {
+    // The texts of the newer shortcodes and blocks are English in the code; Dutch ships with the plugin.
+    load_plugin_textdomain('trainiq', false, dirname(plugin_basename(__FILE__)) . '/languages');
     Trainiq\Settings::init();
     Trainiq\Shortcode::init();
+    Trainiq\Snippets::init();
 });
 
 Trainiq\Block::init();
+Trainiq\SnippetBlocks::init();
 Trainiq\Elementor::init();
 
 add_action('rest_api_init', function () {

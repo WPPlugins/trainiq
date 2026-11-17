@@ -13,6 +13,40 @@ class Shortcode
         // context. Filters (categorie, search, zoek, toon_prijs) work
         // identically to [trainiq_kalender].
         add_shortcode('trainiq_cursussen', [self::class, 'renderOverview']);
+        // The opleidingen (diploma programmes) a school takes applications
+        // for: one card each, with its next start dates and an "Aanmelden"
+        // button that opens the application form on the school's Trainiq.
+        // Shows nothing when the school has no opleidingen open.
+        add_shortcode('trainiq_opleidingen', [self::class, 'renderProgrammes']);
+    }
+
+    public static function renderProgrammes($atts): string
+    {
+        $atts = shortcode_atts([
+            'toon_prijs' => 'ja',
+            // Force the interface language (nl|en); empty follows the school.
+            //   [trainiq_opleidingen locale="en"]
+            'locale' => '',
+        ], is_array($atts) ? $atts : []);
+
+        $instanceUrl = get_option('trainiq_instance_url', '');
+        $apiKey = get_option('trainiq_api_key', '');
+
+        if (!$instanceUrl || !$apiKey) {
+            return '<p style="color: red;">Trainiq: plugin is niet verbonden. Ga naar Instellingen → Trainiq.</p>';
+        }
+
+        wp_enqueue_style('trainiq-widget', TRAINIQ_URL . 'assets/css/widget.css', [], TRAINIQ_VERSION);
+        wp_enqueue_script('trainiq-widget', TRAINIQ_URL . 'assets/js/widget.js', [], TRAINIQ_VERSION, true);
+
+        return sprintf(
+            '<div id="%s" class="trainiq-booking-widget trainiq-booking-widget--full" data-trajecten="1" data-instance="%s" data-api-key="%s" data-show-price="%s"%s></div>',
+            esc_attr('trainiq-opleidingen-' . wp_rand(1000, 9999)),
+            esc_attr($instanceUrl),
+            esc_attr($apiKey),
+            esc_attr($atts['toon_prijs']),
+            self::localeAttr($atts['locale'])
+        );
     }
 
     public static function render(array $atts): string
@@ -36,6 +70,13 @@ class Shortcode
             // else falls below, alphabetically. Case-insensitive match
             // against Course.category names.
             'categorie_order' => '',
+            // Force the widget's interface language (nl|en). Leave empty and
+            // the widget asks the instance which language the opleider runs
+            // in — that is almost always what you want, because the catalogue
+            // data is in that language too. Set it only on a bilingual site
+            // where each page has to pin its own language.
+            //   [trainiq_kalender locale="en"]
+            'locale' => '',
         ], $atts);
 
         $instanceUrl = get_option('trainiq_instance_url', '');
@@ -55,7 +96,7 @@ class Shortcode
         $searchTerms = trim((string) ($atts['search'] !== '' ? $atts['search'] : $atts['zoek']));
 
         return sprintf(
-            '<div id="%s" class="trainiq-booking-widget" data-instance="%s" data-api-key="%s" data-course="%s" data-category="%s" data-location="%s" data-show-price="%s" data-search-prefilter="%s" data-category-order="%s"></div>',
+            '<div id="%s" class="trainiq-booking-widget" data-instance="%s" data-api-key="%s" data-course="%s" data-category="%s" data-location="%s" data-show-price="%s" data-search-prefilter="%s" data-category-order="%s"%s></div>',
             esc_attr($containerId),
             esc_attr($instanceUrl),
             esc_attr($apiKey),
@@ -64,8 +105,26 @@ class Shortcode
             esc_attr($atts['locatie']),
             esc_attr($atts['toon_prijs']),
             esc_attr($searchTerms),
-            esc_attr($atts['categorie_order'])
+            esc_attr($atts['categorie_order']),
+            self::localeAttr($atts['locale'])
         );
+    }
+
+    /**
+     * Renders data-tiq-locale, or nothing at all.
+     *
+     * Emitting it unconditionally would be worse than leaving it off: the only
+     * value WordPress can offer is the HOST PAGE's language, and a reseller's
+     * Dutch site fronting an English tenant would then pin Dutch chrome around
+     * an English catalogue for good. Silence lets the widget ask the instance.
+     */
+    private static function localeAttr(string $locale): string
+    {
+        $code = strtolower(substr(trim($locale), 0, 2));
+        // The languages Trainiq has catalogues for (LocaleResolver::PLATFORM_LOCALES in the app).
+        return in_array($code, ['nl', 'en', 'de'], true)
+            ? sprintf(' data-tiq-locale="%s"', esc_attr($code))
+            : '';
     }
 
     /**
@@ -106,6 +165,13 @@ class Shortcode
             // title above it adds noise).
             //   [trainiq_cursussen cursus="bhv-engels" toon_categorie_titel="nee"]
             'toon_categorie_titel' => 'ja',
+            // Force the widget's interface language (nl|en). Leave empty and
+            // the widget asks the instance which language the opleider runs
+            // in — that is almost always what you want, because the catalogue
+            // data is in that language too. Set it only on a bilingual site
+            // where each page has to pin its own language.
+            //   [trainiq_cursussen locale="en"]
+            'locale' => '',
         ], $atts);
 
         $instanceUrl = get_option('trainiq_instance_url', '');
@@ -122,7 +188,7 @@ class Shortcode
         $searchTerms = trim((string) ($atts['search'] !== '' ? $atts['search'] : $atts['zoek']));
 
         return sprintf(
-            '<div id="%s" class="trainiq-booking-widget trainiq-booking-widget--full" data-mode="grid" data-instance="%s" data-api-key="%s" data-course="%s" data-category="%s" data-show-price="%s" data-search-prefilter="%s" data-category-order="%s" data-show-search="%s" data-show-combi="%s" data-show-cat-title="%s"></div>',
+            '<div id="%s" class="trainiq-booking-widget trainiq-booking-widget--full" data-mode="grid" data-instance="%s" data-api-key="%s" data-course="%s" data-category="%s" data-show-price="%s" data-search-prefilter="%s" data-category-order="%s" data-show-search="%s" data-show-combi="%s" data-show-cat-title="%s"%s></div>',
             esc_attr($containerId),
             esc_attr($instanceUrl),
             esc_attr($apiKey),
@@ -133,7 +199,8 @@ class Shortcode
             esc_attr($atts['categorie_order']),
             esc_attr($atts['toon_zoekbalk']),
             esc_attr($atts['toon_combi_cursussen']),
-            esc_attr($atts['toon_categorie_titel'])
+            esc_attr($atts['toon_categorie_titel']),
+            self::localeAttr($atts['locale'])
         );
     }
 }

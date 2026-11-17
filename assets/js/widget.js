@@ -1,14 +1,20 @@
 (function () {
     'use strict';
 
-    // Module-level render language, resolved once from the host page's <html lang>
-    // (the widget's own detectLocale uses the same fallback). Drives the date/month
-    // names below so calendar + date labels follow the page language, not hardcoded
-    // Dutch. Only nl/en are supported; anything else falls back to nl.
-    var WLOCALE = (function () {
-        var raw = (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || 'nl';
-        return String(raw).toLowerCase().split(/[-_]/)[0] === 'en' ? 'en' : 'nl';
-    })();
+    // Module-level render language. Seeded from the host page's <html lang> so
+    // something sensible renders before any network call, then corrected to the
+    // TENANT's language by setWidgetLocale() once /api/widget-config answers —
+    // a Dutch WordPress page in front of an English tenant is the normal case
+    // for a reseller, and <html lang> is wrong there. Drives the date/month
+    // names below. Only nl/en exist; anything else falls back to nl.
+    var WLOCALE = normaliseLocale(
+        (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || 'nl'
+    );
+
+    function normaliseLocale(raw) {
+        var code = String(raw || '').toLowerCase().split(/[-_]/)[0];
+        return code === 'en' || code === 'de' ? code : 'nl';
+    }
 
     // State-less translate — for the few date/calendar helpers that render before
     // (or without) a per-embed `state`. Uses the module locale; same %param%
@@ -27,9 +33,38 @@
 
     // Locale-aware month/weekday names (kept under the historical *_NL names —
     // callers index them by getMonth()/getDay(), so only the contents change).
-    const MONTHS_NL = Array.from({ length: 12 }, function (_, i) {
-        return new Intl.DateTimeFormat(WLOCALE, { month: 'long' }).format(new Date(2024, i, 1));
-    });
+    // `var`, not `const`: setWidgetLocale() reassigns all three when the tenant
+    // language turns out to differ from the host page's.
+    var MONTHS_NL, DAYS_NL, DAY_NAMES_NL;
+
+    function buildDateNames() {
+        MONTHS_NL = Array.from({ length: 12 }, function (_, i) {
+            return new Intl.DateTimeFormat(WLOCALE, { month: 'long' }).format(new Date(2024, i, 1));
+        });
+        // Mon-first short weekday headers for the calendar grid (2024-01-01 = Monday).
+        DAYS_NL = Array.from({ length: 7 }, function (_, i) {
+            var d = new Intl.DateTimeFormat(WLOCALE, { weekday: 'short' }).format(new Date(2024, 0, 1 + i));
+            return d.charAt(0).toUpperCase() + d.slice(1);
+        });
+        // Sun-first short weekday names — matches JS Date.getDay() (0=Sun) for the
+        // list-view grouped-by-date headers (e.g. "ma 5 mei"). 2024-01-07 = Sunday.
+        DAY_NAMES_NL = Array.from({ length: 7 }, function (_, i) {
+            return new Intl.DateTimeFormat(WLOCALE, { weekday: 'short' }).format(new Date(2024, 0, 7 + i)).toLowerCase();
+        });
+    }
+    buildDateNames();
+
+    /**
+     * Switch the module render language. Returns true when it actually changed,
+     * so the caller knows whether anything already on screen has to be redrawn.
+     */
+    function setWidgetLocale(raw) {
+        var next = normaliseLocale(raw);
+        if (next === WLOCALE) return false;
+        WLOCALE = next;
+        buildDateNames();
+        return true;
+    }
 
     // Delivery-mode badge — flags the online component before booking, so a
     // cursist doesn't discover it only after paying. Falls back to the older
@@ -81,16 +116,6 @@
         }).join('');
         return '<details class="tiq-w-days"><summary>' + wt('view_days', { n: s.day_count }) + '</summary>' + rows + '</details>';
     }
-    // Mon-first short weekday headers for the calendar grid (2024-01-01 = Monday).
-    const DAYS_NL = Array.from({ length: 7 }, function (_, i) {
-        var s = new Intl.DateTimeFormat(WLOCALE, { weekday: 'short' }).format(new Date(2024, 0, 1 + i));
-        return s.charAt(0).toUpperCase() + s.slice(1);
-    });
-    // Sun-first short weekday names — matches JS Date.getDay() (0=Sun) for the
-    // list-view grouped-by-date headers (e.g. "ma 5 mei"). 2024-01-07 = Sunday.
-    const DAY_NAMES_NL = Array.from({ length: 7 }, function (_, i) {
-        return new Intl.DateTimeFormat(WLOCALE, { weekday: 'short' }).format(new Date(2024, 0, 7 + i)).toLowerCase();
-    });
     const CATEGORY_LABELS = {
         safety: 'Veiligheid', logistics: 'Logistiek', healthcare: 'Zorg',
         code95: 'Code 95', inspection: 'Keuring'
@@ -162,6 +187,31 @@
             'traj_duration_years': '%n% jaar',
             'price_on_request_long': 'Prijs op aanvraag',
             'traj_apply_cta': 'Aanmelden',
+            'traj_starts': 'Start op %dates%',
+            'traj_starts_more': 'en %n% meer',
+            'traj_form_note': 'Dit is een aanmelding, nog geen definitieve inschrijving. Wij nemen contact met je op om je plek in een klas en je leerbedrijf te bevestigen.',
+            'traj_field_dob': 'Geboortedatum',
+            'traj_field_start_choice': 'Wanneer wil je starten?',
+            'traj_field_start_free': 'Gewenste startdatum',
+            'traj_field_prior': 'Heb je een vooropleiding gevolgd?',
+            'traj_prior_yes': 'Ja',
+            'traj_prior_no': 'Nee',
+            'traj_field_prior_which': 'Welke vooropleiding?',
+            'traj_prior_which_placeholder': 'Bijvoorbeeld Verzorgende IG, niveau 3',
+            'traj_prior_which_hint': 'Alleen invullen als je ja hebt gekozen.',
+            'traj_field_note': 'Leerbedrijf / werkgever + opmerking',
+            'traj_note_placeholder': 'Bij welk leerbedrijf ga je (of wil je) werken? Andere vragen kun je hier ook kwijt.',
+            'traj_field_payment': 'Hoe wil je betalen?',
+            'traj_pay_once': 'In één keer: %amount%',
+            'traj_pay_instalments': 'In %n% termijnen van %each% (totaal %total%)',
+            'traj_price_line': 'Kosten: %amount%',
+            'traj_terms': 'Ik ga akkoord met de',
+            'traj_terms_link': 'algemene voorwaarden',
+            'traj_submit': 'Aanmelding versturen',
+            'traj_sending': 'Versturen…',
+            'traj_thanks_title': 'Bedankt voor je aanmelding, %name%!',
+            'traj_thanks_body': 'We hebben je aanmelding voor %programme% ontvangen. Je krijgt een bevestiging per e-mail. Daarna nemen we contact met je op.',
+            'traj_date_hint': 'dd-mm-jjjj',
             'err_courses_load': 'Kon cursussen niet laden.',
             'err_availability_load': 'Kon beschikbaarheid niet laden.',
             'course_options_heading': 'Extra opties',
@@ -311,10 +361,10 @@
             'booking_created_title': 'Boeking aangemaakt!',
             'booking_confirmed_text': 'Je boeking is bevestigd. Er is niets te betalen.',
             'complete_payment_text': 'Rond je betaling af om je boeking te bevestigen.',
-            'invoice_email_text': 'Je ontvangt per e-mail een factuur met iDEAL-betaallink om je boeking te bevestigen.',
+            'invoice_email_text': 'Je ontvangt per e-mail een factuur met betaallink om je boeking te bevestigen.',
             'payment_pending_warning': '<strong>Let op:</strong> je boeking is pas bevestigd zodra je hebt betaald.',
             'view_invoice_btn': 'Factuur bekijken',
-            'pay_ideal_btn': 'Betalen via iDEAL',
+            'pay_now_btn': 'Nu betalen',
             'invoice_ref_prefix': 'Factuur: %number%',
         },
         tr: {
@@ -398,6 +448,31 @@
             'traj_duration_years': '%n% years',
             'price_on_request_long': 'Price on request',
             'traj_apply_cta': 'Apply',
+            'traj_starts': 'Starts on %dates%',
+            'traj_starts_more': 'and %n% more',
+            'traj_form_note': 'This is an application, not a final enrolment yet. We will contact you to confirm your place in a class and your placement company.',
+            'traj_field_dob': 'Date of birth',
+            'traj_field_start_choice': 'When would you like to start?',
+            'traj_field_start_free': 'Preferred start date',
+            'traj_field_prior': 'Have you completed a previous qualification?',
+            'traj_prior_yes': 'Yes',
+            'traj_prior_no': 'No',
+            'traj_field_prior_which': 'Which qualification?',
+            'traj_prior_which_placeholder': 'For example Verzorgende IG, level 3',
+            'traj_prior_which_hint': 'Only fill this in if you chose yes.',
+            'traj_field_note': 'Placement company / employer + remarks',
+            'traj_note_placeholder': 'Which placement company will you (or would you like to) work at? Other questions are welcome here too.',
+            'traj_field_payment': 'How would you like to pay?',
+            'traj_pay_once': 'At once: %amount%',
+            'traj_pay_instalments': 'In %n% instalments of %each% (total %total%)',
+            'traj_price_line': 'Cost: %amount%',
+            'traj_terms': 'I agree to the',
+            'traj_terms_link': 'terms and conditions',
+            'traj_submit': 'Send application',
+            'traj_sending': 'Sending…',
+            'traj_thanks_title': 'Thank you for applying, %name%!',
+            'traj_thanks_body': 'We have received your application for %programme%. You will get a confirmation by e-mail. After that we will contact you.',
+            'traj_date_hint': 'dd-mm-yyyy',
             'err_courses_load': 'Could not load courses.',
             'err_availability_load': 'Could not load availability.',
             'course_options_heading': 'Extra options',
@@ -547,21 +622,252 @@
             'booking_created_title': 'Booking created!',
             'booking_confirmed_text': 'Your booking is confirmed. There is nothing to pay.',
             'complete_payment_text': 'Complete your payment to confirm your booking.',
-            'invoice_email_text': 'You\'ll receive an invoice by email with an iDEAL payment link to confirm your booking.',
+            'invoice_email_text': 'You\'ll receive an invoice by email with a payment link to confirm your booking.',
             'payment_pending_warning': '<strong>Note:</strong> your booking is only confirmed once you\'ve paid.',
             'view_invoice_btn': 'View invoice',
-            'pay_ideal_btn': 'Pay via iDEAL',
+            'pay_now_btn': 'Pay now',
             'invoice_ref_prefix': 'Invoice: %number%',
+        },
+        de: {
+            'state_loading': 'Wird geladen...',
+            'state_submitting': 'Wird gesendet...',
+            'state_no_sessions': 'Keine geplanten Kurstermine.',
+            'state_config_missing': 'Trainiq-Widget: Konfiguration fehlt.',
+            'cta_book': 'Buchen',
+            'cta_book_and_pay': 'Buchen & bezahlen',
+            'cta_close': 'Schließen',
+            'cta_back': 'Zurück',
+            'cta_all_courses': '← Alle Kurse',
+            'field_first_name': 'Vorname',
+            'field_last_name': 'Nachname',
+            'field_email': 'E-Mail',
+            'field_phone': 'Telefon',
+            'field_company_name': 'Firma (optional)',
+            'field_date_of_birth': 'Geburtsdatum',
+            'field_street': 'Straße',
+            'field_house_number': 'Nr.',
+            'field_house_number_suffix': 'Zusatz',
+            'field_postal_code': 'PLZ',
+            'field_city': 'Ort',
+            'field_note': 'Anmerkung (optional)',
+            'field_note_placeholder': 'Z. B. Ernährungswünsche, Hinweise zur Barrierefreiheit oder eine Referenz für Ihren Arbeitgeber.',
+            'placeholder_first_name': 'Max',
+            'placeholder_last_name': 'Mustermann',
+            'placeholder_email': 'max@example.com',
+            'placeholder_phone': '0612345678',
+            'placeholder_company_name': 'Meine Firma',
+            'placeholder_dob_pick': 'Datum wählen',
+            'placeholder_street': 'Musterstraße',
+            'placeholder_house_number': '12',
+            'placeholder_house_number_suffix': 'A',
+            'placeholder_postal_code': '12345',
+            'placeholder_city': 'Musterstadt',
+            'summary_total_excl_vat': 'Gesamt exkl. MwSt.',
+            'error_generic': 'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.',
+            'traj_load_error': 'Beim Laden der Lehrgänge ist ein Fehler aufgetreten.',
+            'traj_empty': 'Derzeit sind keine Lehrgänge für die Einschreibung geöffnet.',
+            'traj_leerweg_derde': 'Dritter Lernweg',
+            'traj_level': 'Niveau %n%',
+            'traj_duration_year': '%n% Jahr',
+            'traj_duration_years': '%n% Jahre',
+            'price_on_request_long': 'Preis auf Anfrage',
+            'traj_apply_cta': 'Anmelden',
+            'traj_starts': 'Beginn am %dates%',
+            'traj_starts_more': 'und %n% weitere',
+            'traj_form_note': 'Dies ist eine Anmeldung, noch keine verbindliche Einschreibung. Wir melden uns bei Ihnen, um Ihren Platz in einer Klasse und Ihren Lehrbetrieb zu bestätigen.',
+            'traj_field_dob': 'Geburtsdatum',
+            'traj_field_start_choice': 'Wann möchten Sie beginnen?',
+            'traj_field_start_free': 'Gewünschtes Startdatum',
+            'traj_field_prior': 'Haben Sie bereits eine Ausbildung abgeschlossen?',
+            'traj_prior_yes': 'Ja',
+            'traj_prior_no': 'Nein',
+            'traj_field_prior_which': 'Welche Ausbildung?',
+            'traj_prior_which_placeholder': 'Zum Beispiel Verzorgende IG, Niveau 3',
+            'traj_prior_which_hint': 'Nur ausfüllen, wenn Sie „Ja“ gewählt haben.',
+            'traj_field_note': 'Lehrbetrieb / Arbeitgeber + Anmerkungen',
+            'traj_note_placeholder': 'In welchem Lehrbetrieb arbeiten Sie (oder möchten Sie arbeiten)? Weitere Fragen können Sie hier ebenfalls stellen.',
+            'traj_field_payment': 'Wie möchten Sie bezahlen?',
+            'traj_pay_once': 'Einmalig: %amount%',
+            'traj_pay_instalments': 'In %n% Raten zu je %each% (gesamt %total%)',
+            'traj_price_line': 'Kosten: %amount%',
+            'traj_terms': 'Ich akzeptiere die',
+            'traj_terms_link': 'Allgemeinen Geschäftsbedingungen',
+            'traj_submit': 'Anmeldung senden',
+            'traj_sending': 'Wird gesendet…',
+            'traj_thanks_title': 'Vielen Dank für Ihre Anmeldung, %name%!',
+            'traj_thanks_body': 'Wir haben Ihre Anmeldung für %programme% erhalten. Sie erhalten eine Bestätigung per E-Mail. Danach melden wir uns bei Ihnen.',
+            'traj_date_hint': 'TT.MM.JJJJ',
+            'err_courses_load': 'Kurse konnten nicht geladen werden.',
+            'err_availability_load': 'Verfügbarkeit konnte nicht geladen werden.',
+            'course_options_heading': 'Zusatzoptionen',
+            'course_options_excl_vat': 'exkl. MwSt.',
+            'after_add_title': 'Zu Ihrer Buchung hinzugefügt',
+            'after_add_sub': 'Weiteren Kurs hinzufügen?',
+            'after_add_checkout_btn': 'Nein, jetzt zur Kasse',
+            'after_add_more_btn': 'Ja, weiteren Kurs hinzufügen',
+            'cart_chip_aria': 'Buchung ansehen',
+            'cart_title': 'Ihre Buchung',
+            'cart_item_one': '%n% Position',
+            'cart_item_other': '%n% Positionen',
+            'cart_elearning_online': 'E-Learning · online',
+            'days_count_plural': '%n% Tage',
+            'day_row_prefix': 'Tag %n%',
+            'view_days': '%n% Tage ansehen',
+            'dp_month_tooltip': 'Klicken für Monat/Jahr',
+            'combi_badge': 'Kombi',
+            'n_courses_one': '%n% Kurs',
+            'n_courses_other': '%n% Kurse',
+            'addon_count_one': ' + %n% Zusatzoption',
+            'addon_count_other': ' + %n% Zusatzoptionen',
+            'aria_remove': 'Entfernen',
+            'search_placeholder': 'Kurse suchen...',
+            'search_aria': 'Kurse suchen',
+            'filter_chip_label': 'Filter:',
+            'combi_section_heading': 'Kombikurse',
+            'discount_badge': 'Rabatt',
+            'combi_card_badge': 'Kombikurs',
+            'combi_contents_label': 'Inhalt (%count%)',
+            'more_suffix': '+ %n% weitere',
+            'savings_prefix': '%amount% sparen',
+            'cta_view': 'Ansehen',
+            'no_courses_found': 'Keine Kurse gefunden.',
+            'cta_request': 'Anfragen',
+            'price_on_request_short': 'Auf Anfrage',
+            'upcoming_dates_label': 'Nächste Termine',
+            'slots_free_suffix': '%n% frei',
+            'more_dates_one': '+%n% weiterer Termin',
+            'more_dates_other': '+%n% weitere Termine',
+            'elearning_direct': 'E-Learning — sofort starten',
+            'no_dates_request': 'Noch keine Termine geplant — Termin anfragen',
+            'custom_quote': 'Individuell — Angebot anfragen',
+            'coming_soon': 'Demnächst verfügbar',
+            'catalog_title': 'Kurs wählen',
+            'invalid_course_slug': 'Kurs <code>%slug%</code> nicht gefunden. Prüfen Sie den Slug in Ihrem Trainiq-Admin.',
+            'combi_discount_heading': 'Kombikurse mit Rabatt',
+            'advantage_suffix': '%amount% Ersparnis',
+            'category_other': 'Sonstiges',
+            'cat_safety': 'Sicherheit',
+            'cat_logistics': 'Logistik',
+            'cat_healthcare': 'Gesundheitswesen',
+            'cat_code95': 'Code 95',
+            'cat_inspection': 'Prüfung',
+            'online_start_now': 'Online — sofort starten',
+            'max_participants': 'max. %n% Teilnehmende',
+            'badge_elearning': 'E-Learning',
+            'badge_hybrid': 'Blended Learning',
+            'practical_day_badge': 'Praxistag',
+            'blended_explainer': '<strong>Dieser Kurs besteht aus einem Online-Teil und einem Praxistag.</strong> Den Theorieteil absolvieren Sie online, in Ihrem eigenen Tempo. Danach kommen Sie einmal zum Praxistag — wählen Sie unten das Datum. Zugang zum Online-Teil erhalten Sie direkt nach der Buchung.',
+            'elearning_explainer': '<strong>E-Learning.</strong> Sie absolvieren diesen Kurs online, in Ihrem eigenen Tempo. Nach der Zahlung erhalten Sie Ihre Zugangsdaten per E-Mail.',
+            'in_cart_btn': 'In der Buchung',
+            'book_now_btn': 'Jetzt buchen',
+            'elearning_not_bookable': 'Dieser E-Learning-Kurs ist noch nicht buchbar.',
+            'price_request_intro': '<strong>Preis auf Anfrage.</strong> Geben Sie Ihre Daten ein, wir melden uns so bald wie möglich bei Ihnen.',
+            'honeypot_label': 'Website (leer lassen)',
+            'field_number_of_people': 'Anzahl Personen',
+            'field_preferred_date_optional': 'Wunschtermin (optional)',
+            'field_message_optional': 'Nachricht (optional)',
+            'req_send_button': 'Anfrage senden',
+            'sending_ellipsis': 'Wird gesendet...',
+            'req_submit_button': 'Anfrage absenden',
+            'contact_1day': 'Wir melden uns innerhalb von 1 Werktag bei Ihnen.',
+            'contact_1day_schedule': 'Wir melden uns innerhalb von 1 Werktag bei Ihnen, um den Kurstermin zu planen.',
+            'thanks_title': 'Vielen Dank!',
+            'generic_error_retry_2': 'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.',
+            'request_send_failed': 'Die Anfrage konnte nicht gesendet werden. Bitte versuchen Sie es erneut.',
+            'back_to_calendar': '← Zurück zum Kalender',
+            'no_session_this_date': 'An diesem Datum ist kein Kurstermin geplant.',
+            'preferred_date_explainer': 'Fragen Sie diesen Wunschtermin an. Wir melden uns innerhalb von 1 Werktag bei Ihnen, um den Kurstermin zu planen — an diesem Tag oder so nah wie möglich daran. Sobald der Termin bestätigt ist, erhalten Sie einen Zahlungslink.',
+            'expected_price': 'Voraussichtlicher Preis: %amount%',
+            'busy_ellipsis': 'Wird bearbeitet…',
+            'request_failed_retry': 'Anfrage fehlgeschlagen, bitte versuchen Sie es erneut.',
+            'request_received_title': 'Anfrage erhalten',
+            'network_error_retry': 'Netzwerkfehler, bitte versuchen Sie es erneut.',
+            'back_to_overview': '← Zurück zur Übersicht',
+            'course_in_combi': 'Dieser Kurs ist Teil eines Kombikurses:',
+            'save_amount_inline': '· %amount% sparen',
+            'combi_together_cheaper': '%n% Kurse zusammen, oft günstiger als einzeln gebucht.',
+            'view_combi_cta': 'Kombikurs ansehen →',
+            'no_sessions_title': 'Keine Kurstermine geplant',
+            'no_sessions_body': 'Für diesen Kurs sind derzeit keine Kurstermine geplant.',
+            'today_label': 'heute',
+            'slots_one': '%n% Platz',
+            'slots_other': '%n% Plätze',
+            'add_to_cart_btn': 'Hinzufügen',
+            'add_to_booking_btn': 'Zur Buchung hinzufügen',
+            'no_suitable_date_q': 'Kein passender Termin dabei?',
+            'request_other_date_btn': '📅 Anderen Termin anfragen',
+            'alt_date_hint': 'Wählen Sie ein Datum, das Ihnen passt — wir planen einen Kurstermin so nah wie möglich daran.',
+            'request_as_company_q': 'Als Unternehmen anfragen?',
+            'request_for_company_btn': 'Anfrage für Ihr Unternehmen stellen',
+            'incompany_hint': 'Geben Sie die Daten des Unternehmens und der Teilnehmenden ein. Innerhalb von 1 Werktag erhalten Sie ein Angebot.',
+            'request_as_company_suffix': '— als Unternehmen anfragen',
+            'slide_back_generic': '← Zurück',
+            'business_request_intro': '<strong>Anfrage für Ihr Unternehmen.</strong> Geben Sie die Daten des Unternehmens und der Teilnehmenden ein. Innerhalb von 1 Werktag erhalten Sie ein Angebot mit Preisen.',
+            'section_company': 'Unternehmen',
+            'field_company_full_name': 'Firmenname',
+            'field_kvk_number': 'Handelsregisternummer (optional)',
+            'field_contact_name': 'Ansprechperson',
+            'section_invoice_address': 'Rechnungsadresse',
+            'field_house_number_full': 'Hausnummer',
+            'section_location': 'Standort',
+            'locations_loading': 'Standorte werden geladen…',
+            'section_students': 'Teilnehmende',
+            'add_student_btn': '+ Teilnehmer/in hinzufügen',
+            'field_preferred_date': 'Wunschtermin',
+            'field_message_wishes': 'Nachricht / besondere Wünsche (optional)',
+            'location_fallback': 'Standort %n%',
+            'onsite_incompany_option': 'Bei uns im Unternehmen (inhouse)',
+            'select_preferred_date': 'Wählen Sie einen Wunschtermin.',
+            'session_already_in_booking': 'Dieser Kurstermin ist bereits in Ihrer Buchung.',
+            'savings_vs_separate': 'Sie sparen %amount% gegenüber einer Einzelbuchung',
+            'choose_session_placeholder': '— Kurstermin wählen —',
+            'choose_session_placeholder_short': '— Termin wählen —',
+            'no_sessions_90days': 'In den nächsten 90 Tagen sind keine Kurstermine geplant.',
+            'no_courses_have_sessions': 'Für keinen der Kurse sind in den nächsten 90 Tagen Kurstermine geplant.',
+            'option_unavailable_suffix': ' · nicht verfügbar',
+            'sessions_overlap_hint': 'Einer der gewählten Kurstermine überschneidet sich mit einem anderen — wählen Sie ein anderes Datum oder eine andere Uhrzeit.',
+            'combi_session_already_booked': 'Einer der Kurstermine dieses Kombikurses ist bereits in Ihrer Buchung.',
+            'also_interesting': 'Auch interessant (optional)',
+            'no_session_today': 'An diesem Tag ist kein Kurstermin verfügbar',
+            'slots_suffix_static': 'Platz/Plätze',
+            'no_sessions_this_date': 'An diesem Datum sind keine Kurstermine geplant.',
+            'combi_unscheduled_explainer': 'Ein oder mehrere Teile von <em>%name%</em> sind noch nicht geplant. Geben Sie Ihre Daten ein, wir planen den Kombikurs an Ihrem Wunschtermin oder so nah wie möglich daran.',
+            'request_received': 'Anfrage erhalten.',
+            'combi_already_booked_date': 'Dieser Kombikurs ist für dieses Datum bereits in Ihrer Buchung.',
+            'legend_available': 'Verfügbar',
+            'legend_almost_full': 'Fast ausgebucht',
+            'legend_full': 'Ausgebucht',
+            'legend_preferred': 'Wunschtermin',
+            'checkout_title': 'Ihre Daten',
+            'elearning_suffix': '— E-Learning',
+            'excl_vat_note': 'exkl. MwSt.',
+            'excl_vat_combi_note': 'exkl. MwSt. · Kombikurs',
+            'booking_confirmed_title': 'Buchung bestätigt!',
+            'booking_created_title': 'Buchung erstellt!',
+            'booking_confirmed_text': 'Ihre Buchung ist bestätigt. Es ist nichts zu bezahlen.',
+            'complete_payment_text': 'Schließen Sie die Zahlung ab, um Ihre Buchung zu bestätigen.',
+            'invoice_email_text': 'Sie erhalten per E-Mail eine Rechnung mit einem Zahlungslink, um Ihre Buchung zu bestätigen.',
+            'payment_pending_warning': '<strong>Hinweis:</strong> Ihre Buchung ist erst nach der Zahlung bestätigt.',
+            'view_invoice_btn': 'Rechnung ansehen',
+            'pay_now_btn': 'Jetzt bezahlen',
+            'invoice_ref_prefix': 'Rechnung: %number%',
         },
     };
 
     /**
-     * Resolve locale once from the embed container's data-tiq-locale
-     * attribute, then fall back to <html lang> on the host page, then NL.
-     * The Joomla module + WP plugin set data-tiq-locale explicitly so
-     * the widget locale tracks the host page even when the cursist
-     * never logs in. Only the language portion ("nl" from "nl-NL") is
-     * kept since the i18n table is keyed by ISO-639-1.
+     * The language the chrome renders in, most specific source first:
+     *
+     *   1. data-tiq-locale on the embed  — an explicit decision by whoever
+     *      placed the widget; a bilingual host site needs this to win.
+     *   2. the TENANT's language from /api/widget-config — applied a moment
+     *      later by applyTenantLocale(), because it costs a request.
+     *   3. <html lang> on the host page.
+     *   4. nl.
+     *
+     * (3) used to be the best available, which is how a Dutch WordPress page
+     * came to draw Dutch buttons around an English South-African catalogue.
+     * Only the language portion ("nl" from "nl-NL") is kept — the i18n table
+     * is keyed by ISO-639-1.
      */
     function detectLocale(container) {
         var raw = container.dataset.tiqLocale
@@ -570,6 +876,11 @@
             || 'nl';
         var code = String(raw).toLowerCase().split(/[-_]/)[0];
         return I18N[code] ? code : 'nl';
+    }
+
+    /** True when the embed pinned a language and the tenant must not override it. */
+    function localeIsPinned(container) {
+        return !!(container.dataset.tiqLocale || container.dataset.locale);
     }
 
     /**
@@ -920,9 +1231,21 @@
     })();
 
     function initWidget(container) {
+        // Boolean data-attributes accept either language. The widget shipped
+        // with Dutch values (ja/nee) and every existing embed and the WP
+        // shortcode still emit those, so they keep working — but the old test
+        // was `value !== 'nee'`, which silently read data-show-combi="false"
+        // as YES. Anything not recognised as a negative was a positive, so a
+        // reasonable-looking English embed did the opposite of what it said.
+        const flag = (value, fallback) => {
+            const v = String(value ?? '').trim().toLowerCase();
+            if (v === '') return fallback;
+            return !['nee', 'no', 'false', '0', 'off', 'uit'].includes(v);
+        };
+
         const instance = container.dataset.instance;
         const apiKey = container.dataset.apiKey;
-        const showPrice = container.dataset.showPrice !== 'nee';
+        const showPrice = flag(container.dataset.showPrice, true);
         // Optional: when the editor picked a specific course in the block
         // settings, the Shortcode renders data-course="{slug}". Now accepts
         // a comma-separated list so a landing page can pin to several
@@ -982,15 +1305,15 @@
         // Live-typeahead search bar above the grid. Defaults to shown
         // (any value other than "nee" / empty); hidden when the page
         // already provides its own search UI.
-        const showGridSearch = (container.dataset.showSearch || 'ja').toLowerCase() !== 'nee';
+        const showGridSearch = flag(container.dataset.showSearch, true);
         // Combi-courses section at top of the grid. Default shown; hide it
         // on single-course landing pages where combis featuring OTHER
         // courses would be off-topic. data-show-combi="nee" → off.
-        const showCombiSection = (container.dataset.showCombi || 'ja').toLowerCase() !== 'nee';
+        const showCombiSection = flag(container.dataset.showCombi, true);
         // Per-category section headers (e.g. "Veiligheid"). Default shown;
         // hide on pages where the header is redundant with the page H1.
         // data-show-cat-title="nee" → off.
-        const showCategoryTitles = (container.dataset.showCatTitle || 'ja').toLowerCase() !== 'nee';
+        const showCategoryTitles = flag(container.dataset.showCatTitle, true);
 
         const state = {
             instance: instance,
@@ -1044,16 +1367,41 @@
 
         // Apply opleider's brand color to --tiq-primary so buttons + selected
         // dates pick up their primaryColor instead of the fallback blue.
-        api(state, '/api/widget-config').then(function (cfg) {
+        // Kept as a promise on the state: the loaders below wait for it before
+        // they render, so the widget never paints one language and then swaps
+        // to another. It runs in parallel with the catalog fetch, so waiting
+        // for it costs nothing in practice — and if it fails, the loaders
+        // carry on with the host-page language rather than hanging.
+        state.configReady = api(state, '/api/widget-config').then(function (cfg) {
             if (cfg && typeof cfg.primary_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(cfg.primary_color)) {
                 container.style.setProperty('--tiq-primary', cfg.primary_color);
+            }
+            // Tenant currency. Guarded on a short non-empty string so a
+            // malformed value can't inject markup into every rendered price.
+            if (cfg && typeof cfg.currency_symbol === 'string'
+                && cfg.currency_symbol.length > 0 && cfg.currency_symbol.length <= 4) {
+                state.currencySymbol = cfg.currency_symbol;
+            }
+            // The school's algemene voorwaarden for its opleidingen: the
+            // application pop-up asks for a tick when there is a link.
+            if (cfg && typeof cfg.terms_url === 'string' && /^https?:\/\//.test(cfg.terms_url)) {
+                state.termsUrl = cfg.terms_url;
+            }
+            // The tenant's language wins over <html lang>, but never over an
+            // embed that pinned data-tiq-locale on purpose.
+            if (cfg && typeof cfg.locale === 'string' && !localeIsPinned(container)) {
+                var code = String(cfg.locale).toLowerCase().split(/[-_]/)[0];
+                if (I18N[code]) {
+                    state.locale = code;
+                    setWidgetLocale(code);
+                }
             }
         }).catch(function () {});
 
         // Trajecten-mode (data-trajecten="1"): een aparte, zelfstandige weergave
         // die diploma-trajecten toont met een "Aanmelden"-knop naar de publieke
         // aanmeldpagina. Deelt de cursus-boekingsflow bewust niet.
-        if ((container.dataset.trajecten || '').toLowerCase() === '1') {
+        if (flag(container.dataset.trajecten, false)) {
             loadTrajecten(state, container);
         } else {
             loadCatalog(state, container);
@@ -1063,11 +1411,17 @@
     // ─── Trajecten (diploma-opleidingen, self-service aanmelding) ───────
 
     function loadTrajecten(state, container) {
-        api(state, '/api/trajecten').then(function (list) {
+        Promise.all([api(state, '/api/programmes'), state.configReady]).then(function (results) {
+            var list = results[0];
             renderTrajecten(state, container, Array.isArray(list) ? list : []);
         }).catch(function () {
             container.innerHTML = '<div class="tiq-w"><p style="color:#a00;">' + t(state, 'traj_load_error') + '</p></div>';
         });
+    }
+
+    function trajDateLocale(state) {
+        var code = (state.lang || state.locale || 'nl').toString().toLowerCase().slice(0, 2);
+        return code === 'en' ? 'en-GB' : (code === 'de' ? 'de-DE' : 'nl-NL');
     }
 
     function renderTrajecten(state, container, list) {
@@ -1084,21 +1438,222 @@
             if (p.duration_years) meta.push(t(state, p.duration_years === 1 ? 'traj_duration_year' : 'traj_duration_years', { n: p.duration_years }));
             var price = p.price_on_request
                 ? t(state, 'price_on_request_long')
-                : '€ ' + Number(p.price).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                : formatPrice(state, p.price);
+            // The school's own start dates; the first three, then a count.
+            var starts = '';
+            if (Array.isArray(p.starts) && p.starts.length) {
+                var shown = p.starts.slice(0, 3).map(function (start) {
+                    var iso = typeof start === 'string' ? start : start.date;
+                    var d = new Date(iso + 'T00:00:00');
+                    return isNaN(d) ? iso : d.toLocaleDateString(trajDateLocale(state), { day: 'numeric', month: 'short', year: 'numeric' });
+                }).join(' · ');
+                if (p.starts.length > 3) shown += ' ' + t(state, 'traj_starts_more', { n: p.starts.length - 3 });
+                starts = t(state, 'traj_starts', { dates: shown });
+            }
             return ''
                 + '<div class="tiq-traject-card" style="border:1px solid #e5e2da;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px;background:#fff;">'
                 +   '<div style="font-size:16px;font-weight:700;color:#1a1a1a;line-height:1.3;">' + escapeHtml(p.name) + '</div>'
                 +   (meta.length ? '<div style="font-size:12px;color:#6b6862;">' + escapeHtml(meta.join(' · ')) + '</div>' : '')
                 +   (p.public_description ? '<div style="font-size:13px;color:#4a4741;line-height:1.5;">' + escapeHtml(p.public_description) + '</div>' : '')
+                +   (starts ? '<div class="tiq-traject-starts" style="font-size:13px;font-weight:600;color:#1a1a1a;">' + escapeHtml(starts) + '</div>' : '')
                 +   '<div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:6px;">'
                 +     (state.showPrice ? '<span style="font-size:13px;font-weight:600;color:#1a1a1a;">' + escapeHtml(price) + '</span>' : '<span></span>')
-                +     '<a href="' + state.instance + '/opleiding/' + encodeURIComponent(p.slug) + '/aanmelden" '
-                +       'style="display:inline-block;padding:9px 18px;font-size:13px;font-weight:600;color:#fff;background:var(--tiq-primary,#185FA5);border-radius:9px;text-decoration:none;white-space:nowrap;">'
-                +       escapeHtml(t(state, 'traj_apply_cta')) + '</a>'
+                +     '<button type="button" data-tiq-apply="' + escapeHtml(p.slug) + '" '
+                +       'style="display:inline-block;padding:9px 18px;font-size:13px;font-weight:600;color:#fff;background:var(--tiq-primary,#185FA5);border:none;border-radius:9px;cursor:pointer;white-space:nowrap;font-family:inherit;">'
+                +       escapeHtml(t(state, 'traj_apply_cta')) + '</button>'
                 +   '</div>'
                 + '</div>';
         }).join('');
-        container.innerHTML = '<div class="tiq-w"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">' + cards + '</div></div>';
+        container.innerHTML = '<div class="tiq-w tiq-w--trajecten"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">' + cards + '</div></div>';
+        container.querySelectorAll('[data-tiq-apply]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var programme = list.filter(function (p) { return p.slug === btn.getAttribute('data-tiq-apply'); })[0];
+                if (programme) openApplicationModal(state, container, programme);
+            });
+        });
+    }
+
+    // The application form in a pop-up on the school's own page, the way a
+    // course booking opens. Same fields as the application page on Trainiq;
+    // the API checks them and answers with the errors per field.
+    function openApplicationModal(state, container, programme) {
+        var existing = document.getElementById('tiq-grid-modal-' + container.id);
+        if (existing) existing.remove();
+
+        var overlay = document.createElement('div');
+        overlay.id = 'tiq-grid-modal-' + container.id;
+        overlay.className = 'tiq-w-grid-modal';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        var card = document.createElement('div');
+        card.className = 'tiq-w-grid-modal-card';
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'tiq-w-grid-modal-close';
+        closeBtn.setAttribute('aria-label', t(state, 'cta_close'));
+        closeBtn.textContent = '×';
+        var host = document.createElement('div');
+        host.className = 'trainiq-booking-widget tiq-w-grid-modal-host tiq-traject-apply';
+        // The school's colour lives on the page's container; the pop-up is a
+        // new element on the body and has to carry it along.
+        var brand = getComputedStyle(container).getPropertyValue('--tiq-primary');
+        if (brand) host.style.setProperty('--tiq-primary', brand.trim());
+        card.appendChild(closeBtn);
+        card.appendChild(host);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+        var prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        function close() {
+            document.body.style.overflow = prevOverflow;
+            overlay.removeEventListener('click', onBackdrop);
+            document.removeEventListener('keydown', onEsc);
+            overlay.remove();
+        }
+        function onBackdrop(e) { if (e.target === overlay) close(); }
+        function onEsc(e) { if (e.key === 'Escape') close(); }
+        closeBtn.addEventListener('click', close);
+        overlay.addEventListener('click', onBackdrop);
+        document.addEventListener('keydown', onEsc);
+
+        var leerwegLabel = { bbl: 'BBL', bol: 'BOL', derde: t(state, 'traj_leerweg_derde') };
+        var meta = [];
+        if (programme.crebo) meta.push('Crebo ' + programme.crebo);
+        if (programme.level) meta.push(t(state, 'traj_level', { n: programme.level }));
+        if (programme.leerweg) meta.push(leerwegLabel[programme.leerweg] || programme.leerweg);
+        var starts = Array.isArray(programme.starts) ? programme.starts.filter(function (s) { return s && s.id; }) : [];
+
+        var row = function (label, input, name) {
+            return '<div class="tiq-w-form-row" data-tiq-field="' + name + '"><label>' + label + '</label>' + input + '<div class="tiq-w-form-error" style="display:none;color:#a32d2d;"></div></div>';
+        };
+        var choice = function (name, value, label, checked) {
+            return '<label class="tiq-w-choice" style="display:flex;align-items:center;gap:12px;border:0.5px solid #e0ddd6;border-radius:9px;cursor:pointer;">'
+                + '<input type="radio" name="' + name + '" value="' + escapeHtml(value) + '"' + (checked ? ' checked' : '') + ' style="width:auto;flex:none;margin:0;padding:0;accent-color:var(--tiq-primary,#185FA5);">'
+                + '<span style="flex:1;">' + label + '</span></label>';
+        };
+        var startField;
+        if (starts.length) {
+            startField = row(t(state, 'traj_field_start_choice') + ' *', starts.map(function (s) {
+                var d = new Date(s.date + 'T00:00:00');
+                return choice('start_id', s.id, escapeHtml(isNaN(d) ? s.date : d.toLocaleDateString(trajDateLocale(state), { day: 'numeric', month: 'long', year: 'numeric' })), false);
+            }).join(''), 'start');
+        } else {
+            startField = row(t(state, 'traj_field_start_free') + ' *', '<input type="text" name="start" placeholder="' + t(state, 'traj_date_hint') + '" autocomplete="off">', 'start');
+        }
+
+        // What it costs and how to pay: the opleiding's list, or the chosen
+        // start's own price; termijnen when the school offers them. The
+        // voorwaarden tick when the school uploaded them.
+        var paymentField = '';
+        function paymentLabels(total, instTotal) {
+            var inst = programme.installments;
+            if (!inst || !inst.count) return '';
+            var each = (parseFloat(instTotal) / inst.count).toFixed(2);
+            return choice('payment', 'ineens', escapeHtml(t(state, 'traj_pay_once', { amount: formatPrice(state, total) })), false)
+                + choice('payment', 'termijnen', escapeHtml(t(state, 'traj_pay_instalments', { n: inst.count, each: formatPrice(state, each), total: formatPrice(state, instTotal) })), false);
+        }
+        if (!programme.price_on_request && programme.price) {
+            paymentField = programme.installments && programme.installments.count
+                ? row(t(state, 'traj_field_payment') + ' *', '<span data-tiq-payment>' + paymentLabels(programme.price, programme.installments.total) + '</span>', 'payment')
+                : row('', '<div class="tiq-w-form-hint" data-tiq-price-line>' + escapeHtml(t(state, 'traj_price_line', { amount: formatPrice(state, programme.price) })) + '</div>', 'price');
+        }
+        var termsField = state.termsUrl
+            ? row('', '<label style="display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer;"><input type="checkbox" name="terms" value="1" style="margin-top:3px;"> <span>' + escapeHtml(t(state, 'traj_terms')) + ' <a href="' + escapeHtml(state.termsUrl) + '" target="_blank" rel="noopener">' + escapeHtml(t(state, 'traj_terms_link')) + '</a> *</span></label>', 'terms')
+            : '';
+
+        host.innerHTML = ''
+            + '<div class="tiq-w" style="border:none;min-height:0;padding:28px 26px;">'
+            +   '<div style="font-size:22px;font-weight:700;margin:0 0 4px;">' + escapeHtml(t(state, 'traj_apply_cta')) + '</div>'
+            +   '<div style="font-size:16px;font-weight:600;color:var(--tiq-primary,#185FA5);">' + escapeHtml(programme.name) + '</div>'
+            +   (meta.length ? '<div style="font-size:13px;color:#6b6862;margin-bottom:16px;">' + escapeHtml(meta.join(' · ')) + '</div>' : '')
+            +   '<div class="tiq-traject-note" style="color:#4a4741;background:#f1efe9;border-radius:10px;padding:13px 15px;margin-bottom:22px;">' + escapeHtml(t(state, 'traj_form_note')) + '</div>'
+            +   '<form novalidate>'
+            +     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px;">'
+            +       row(t(state, 'field_first_name') + ' *', '<input type="text" name="first_name" autocomplete="given-name">', 'first_name')
+            +       row(t(state, 'field_last_name') + ' *', '<input type="text" name="last_name" autocomplete="family-name">', 'last_name')
+            +     '</div>'
+            +     row(t(state, 'field_email') + ' *', '<input type="email" name="email" autocomplete="email">', 'email')
+            +     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px;">'
+            +       row(t(state, 'field_phone'), '<input type="tel" name="phone" autocomplete="tel">', 'phone')
+            +       row(t(state, 'traj_field_dob'), '<input type="text" name="dob" placeholder="' + t(state, 'traj_date_hint') + '" autocomplete="bday">', 'dob')
+            +     '</div>'
+            +     startField
+            +     row(t(state, 'traj_field_prior') + ' *', choice('prior', 'ja', escapeHtml(t(state, 'traj_prior_yes')), false) + choice('prior', 'nee', escapeHtml(t(state, 'traj_prior_no')), false), 'prior')
+            +     row(t(state, 'traj_field_prior_which'), '<input type="text" name="prior_which" placeholder="' + escapeHtml(t(state, 'traj_prior_which_placeholder')) + '"><div class="tiq-w-form-hint">' + escapeHtml(t(state, 'traj_prior_which_hint')) + '</div>', 'prior_which')
+            +     row(t(state, 'traj_field_note'), '<textarea name="note" rows="3" placeholder="' + escapeHtml(t(state, 'traj_note_placeholder')) + '"></textarea>', 'note')
+            +     paymentField
+            +     termsField
+            +     '<input type="text" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;" aria-hidden="true">'
+            +     '<div class="tiq-w-form-error" data-tiq-field="form" style="display:none;color:#a32d2d;font-size:14px;margin-top:6px;"></div>'
+            +     '<button type="submit" style="margin-top:6px;width:100%;padding:14px;font-size:16px;font-weight:600;color:#fff;background:var(--tiq-primary,#185FA5);border:none;border-radius:10px;cursor:pointer;font-family:inherit;">' + escapeHtml(t(state, 'traj_submit')) + '</button>'
+            +   '</form>'
+            + '</div>';
+
+        var form = host.querySelector('form');
+        // A start with its own price changes the amounts on the payment choice.
+        form.querySelectorAll('[name="start_id"]').forEach(function (radio) {
+            radio.addEventListener('change', function () {
+                var start = (programme.starts || []).filter(function (s) { return String(s.id) === radio.value; })[0];
+                var total = start && start.price ? start.price : programme.price;
+                var instTotal = start && start.installments_total ? start.installments_total : (programme.installments ? programme.installments.total : null);
+                var box = form.querySelector('[data-tiq-payment]');
+                if (box && total && instTotal) {
+                    var picked = form.querySelector('[name="payment"]:checked');
+                    box.innerHTML = paymentLabels(total, instTotal);
+                    if (picked) { var again = form.querySelector('[name="payment"][value="' + picked.value + '"]'); if (again) again.checked = true; }
+                }
+                var line = form.querySelector('[data-tiq-price-line]');
+                if (line && total) line.textContent = t(state, 'traj_price_line', { amount: formatPrice(state, total) });
+            });
+        });
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            host.querySelectorAll('.tiq-w-form-error').forEach(function (el) { el.style.display = 'none'; el.textContent = ''; });
+            var body = {};
+            ['first_name', 'last_name', 'email', 'phone', 'dob', 'start_id', 'start', 'prior', 'prior_which', 'note', 'payment', 'terms', 'website'].forEach(function (name) {
+                var el = form.querySelector('[name="' + name + '"]:checked') || form.querySelector('[name="' + name + '"]');
+                body[name] = el && ((el.type !== 'radio' && el.type !== 'checkbox') || el.checked) ? el.value : '';
+            });
+            var submit = form.querySelector('button[type="submit"]');
+            submit.disabled = true;
+            submit.textContent = t(state, 'traj_sending');
+            fetch(state.instance + '/api/programmes/' + encodeURIComponent(programme.slug) + '/apply', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Api-Key': state.apiKey, 'X-Trainiq-Locale': state.locale || 'nl' },
+                body: JSON.stringify(body),
+            }).then(function (r) { return r.json().then(function (data) { return { status: r.status, data: data }; }); })
+            .then(function (res) {
+                if (res.data && res.data.success) {
+                    host.innerHTML = '<div class="tiq-w" style="border:none;min-height:0;padding:40px 26px;text-align:center;">'
+                        + '<div style="font-size:22px;font-weight:700;margin-bottom:10px;">' + escapeHtml(t(state, 'traj_thanks_title', { name: res.data.first_name || body.first_name })) + '</div>'
+                        + '<div style="font-size:14px;color:#4a4741;line-height:1.55;max-width:420px;margin:0 auto 22px;">' + escapeHtml(t(state, 'traj_thanks_body', { programme: programme.name })) + '</div>'
+                        + '<button type="button" data-tiq-close style="padding:11px 22px;font-size:14px;font-weight:600;color:#fff;background:var(--tiq-primary,#185FA5);border:none;border-radius:10px;cursor:pointer;font-family:inherit;">' + escapeHtml(t(state, 'cta_close')) + '</button>'
+                        + '</div>';
+                    host.querySelector('[data-tiq-close]').addEventListener('click', close);
+                    return;
+                }
+                var errors = (res.data && res.data.errors) || {};
+                var shown = false;
+                Object.keys(errors).forEach(function (field) {
+                    var el = host.querySelector('[data-tiq-field="' + field + '"] .tiq-w-form-error');
+                    if (el) { el.textContent = errors[field]; el.style.display = 'block'; shown = true; }
+                });
+                if (!shown) {
+                    var generic = host.querySelector('[data-tiq-field="form"]');
+                    generic.textContent = (res.data && res.data.error) || t(state, 'error_generic');
+                    generic.style.display = 'block';
+                }
+                submit.disabled = false;
+                submit.textContent = t(state, 'traj_submit');
+            }).catch(function () {
+                var generic = host.querySelector('[data-tiq-field="form"]');
+                generic.textContent = t(state, 'error_generic');
+                generic.style.display = 'block';
+                submit.disabled = false;
+                submit.textContent = t(state, 'traj_submit');
+            });
+        });
+        form.querySelector('[name="first_name"]').focus();
     }
 
     // ─── API helpers ──────────────────────────────────────────────────
@@ -1148,7 +1703,9 @@
         if (state.useGridLayout) {
             calls.push(api(state, '/api/sessies-overzicht'));
         }
-        Promise.all(calls).then(function (results) {
+        // configReady is APPENDED so every existing results[] index still
+        // points at the call it always did. It only needs to have settled.
+        Promise.all(calls.concat([state.configReady])).then(function (results) {
             state.allCourses = results[0] || [];
             state.allCombis = results[1] || [];
             state.sessionsByCourseSlug = state.useGridLayout ? (results[2] || {}) : {};
@@ -1203,10 +1760,9 @@
 
     // ─── Cart helpers ─────────────────────────────────────────────────
 
-    // Format a price for display in the widget's language. The currency symbol
-    // defaults to € (every tenant today is EUR); when a non-EUR tenant appears,
-    // expose state.currencySymbol via the widget-config API and it flows through
-    // here — no call-site changes needed.
+    // Format a price for display in the widget's language. state.currencySymbol
+    // comes from the widget-config API; the € fallback only applies when that
+    // call has not landed yet, or against an older server.
     function formatPrice(state, n) {
         var loc = (state && state.locale) || 'nl';
         var sym = (state && state.currencySymbol) || '€';
@@ -3780,8 +4336,12 @@
         }
 
         // Gratis boekingen hebben geen betaalstap → geen betaalknop.
+        // The label names no payment method. iDEAL settles in euro only, so
+        // promising it to a non-euro tenant's cursist promised something they
+        // could not use — and which method they get is the gateway's call,
+        // not ours. Same reasoning as templates/payment/invoice_pending.
         if (!isFree) {
-            const btnLabel = isInformerFallback ? t(state, 'view_invoice_btn') : t(state, 'pay_ideal_btn');
+            const btnLabel = isInformerFallback ? t(state, 'view_invoice_btn') : t(state, 'pay_now_btn');
             html += '<a href="' + escapeAttr(result.payment_url) + '" class="tiq-w-pay-btn">' + escapeHtml(btnLabel) + '</a>';
         }
         if (result.invoice_number) {

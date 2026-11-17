@@ -4,7 +4,7 @@ Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.1.3
+Stable tag: 2.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,7 +19,8 @@ Trainiq is a Dutch course-administration platform for training providers (BHV, E
 * Live course schedule per course, category, or location
 * Online booking with direct payment (iDEAL, credit card, invoice)
 * Automatic availability and capacity tracking
-* Works as shortcode (`[trainiq_kalender]` for a single-course calendar, `[trainiq_cursussen]` for a full course overview), as a Gutenberg block, or as an Elementor widget
+* Works as shortcode (`[trainiq_kalender]` for a single-course calendar, `[trainiq_cursussen]` for a full course overview, `[trainiq_opleidingen]` for the diploma programmes a school takes applications for, with their next start dates), as a Gutenberg block, or as an Elementor widget
+* Course snippets in a new design: `[trainiq_courses]` (course cards with a picture and a short text), `[trainiq_upcoming]` (the next dates) and `[trainiq_dates]` (the dates of one course). A card links to the course's page on your Trainiq platform, a date to your booking page there
 * Supports combination courses and stand-alone modules
 * Fully localised in Dutch for end-users (the WordPress admin pages are also Dutch since Trainiq's customer base is Dutch)
 
@@ -63,6 +64,20 @@ Yes. This plugin is a connector to the Trainiq platform. Without an active accou
 
 Example: `[trainiq_kalender categorie="code-95" locatie="amsterdam"]`
 
+= How do I show my courses on other pages? =
+
+With the course snippets. They only show; a visitor who clicks a course goes to its page on your Trainiq platform, and a date opens your booking page there on that date. The back link on those pages brings the visitor back to the page of your website they came from.
+
+* `[trainiq_courses]` — a search field and a card per course, with the picture, short text and "featured" you set on the course in Trainiq. `featured="only"` shows the featured courses alone, `category="…"` one category, `limit="3"` at most three, `search="no"` leaves the search field out
+* `[trainiq_upcoming]` — the next dates across your courses; `limit="5"` sets how many, `course="…"` keeps it to one course
+* `[trainiq_dates course="…"]` — every date of one course, with place, free places and price
+
+On each of them `show_price="no"` hides the prices and `locale` pins the language.
+
+Example: `[trainiq_courses featured="only" limit="3" search="no"]`
+
+In the block editor these are the blocks **Trainiq courses**, **Trainiq upcoming dates** and **Trainiq course dates**.
+
 = Can I place multiple calendars on a single page? =
 
 Yes. Each shortcode or block gets its own container, so you can show different courses or categories side by side.
@@ -79,6 +94,17 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 
 == Changelog ==
 
+= 2.0.0 =
+* Nieuw ontwerp en een nieuwe manier van boeken. Je website laat je cursussen zien; boeken gebeurt op je Trainiq-platform, in het nieuwe ontwerp.
+* Drie nieuwe blokken: "Trainiq cursussen" (cursuskaarten met afbeelding, korte tekst, prijs en eerstvolgende datum), "Trainiq eerstvolgende data" en "Trainiq data van een cursus". Je stelt ze in via het zijpaneel en ziet in de editor meteen het resultaat. Ze bestaan ook als shortcode: `[trainiq_courses]`, `[trainiq_upcoming]` en `[trainiq_dates]`.
+* Een kaart opent de cursuspagina op je platform, een datum opent je boekingspagina daar op die datum. Met "Terug" komt je bezoeker weer op de pagina van je website waar hij vandaan kwam.
+* De afbeelding, de korte tekst en "uitgelicht" stel je per cursus in Trainiq in.
+* Je bestaande pagina's met `[trainiq_kalender]`, `[trainiq_cursussen]` en `[trainiq_opleidingen]` blijven werken zoals ze zijn.
+
+= 1.1.4 =
+* Instellingen als toon_prijs en toon_zoekbalk accepteren nu ook true en false, naast ja en nee. Staat je site in het Engels, dan hoef je niet meer in het Nederlands te schakelen.
+* De link naar een opleidingstraject wijst weer naar de juiste aanmeldpagina.
+
 = 1.1.3 =
 * De widget spreekt nu Engels mee: staat je pagina in het Engels, dan verschijnt de widget in het Engels, inclusief de datums en bedragen.
 
@@ -94,3 +120,8 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 
 = 1.0.0 =
 * Initial release.
+
+== Upgrade Notice ==
+
+= 2.0.0 =
+Nieuwe blokken voor cursuskaarten en data in een nieuw ontwerp. Je bestaande shortcodes en pagina's blijven werken; je hoeft niets aan te passen.

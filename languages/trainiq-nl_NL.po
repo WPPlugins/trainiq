@@ -1,0 +1,264 @@
+# Copyright (C) 2026 Trainiq B.V.
+# This file is distributed under the GPL v2 or later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Trainiq 2.0.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/trainiq\n"
+"Last-Translator: Trainiq B.V.\n"
+"Language-Team: Dutch\n"
+"Language: nl_NL\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-11-16T21:16:39+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: trainiq\n"
+
+#. Plugin Name of the plugin
+#: trainiq.php
+msgid "Trainiq"
+msgstr ""
+
+#. Description of the plugin
+#: trainiq.php
+msgid "Integreer het Trainiq boekingssysteem in je WordPress website."
+msgstr ""
+
+#. Author of the plugin
+#: trainiq.php
+msgid "Trainiq B.V."
+msgstr ""
+
+#. Author URI of the plugin
+#: trainiq.php
+msgid "https://trainiq.nl"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:29
+msgid "Trainiq — Cursusoverzicht"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:52
+msgid "Cursusoverzicht"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:57
+#: src/ElementorWidgets/KalenderWidget.php:66
+msgid "Filter op categorie"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:60
+#: src/ElementorWidgets/KalenderWidget.php:69
+msgid "bijv. Veiligheid"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:61
+msgid "Laat leeg om alle categorieën te tonen."
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:65
+#: src/ElementorWidgets/KalenderWidget.php:82
+msgid "Prijzen tonen"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:69
+#: src/ElementorWidgets/CursussenWidget.php:78
+#: src/ElementorWidgets/KalenderWidget.php:86
+msgid "Ja"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:70
+#: src/ElementorWidgets/CursussenWidget.php:79
+#: src/ElementorWidgets/KalenderWidget.php:87
+msgid "Nee"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:74
+msgid "Zoekbalk tonen"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:83
+#: src/ElementorWidgets/KalenderWidget.php:91
+msgid "Voor-filter zoektermen"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:86
+#: src/ElementorWidgets/KalenderWidget.php:94
+msgid "bhv,weerbaarheid,epilepsie"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:87
+#: src/ElementorWidgets/KalenderWidget.php:95
+msgid "Komma-gescheiden. Cursussen waarvan naam of categorie ÉÉN van deze termen bevat blijven zichtbaar."
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:91
+#: src/ElementorWidgets/KalenderWidget.php:100
+msgid "Categorie-volgorde"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:94
+#: src/ElementorWidgets/KalenderWidget.php:103
+msgid "Veiligheid,Zorg,Code 95"
+msgstr ""
+
+#: src/ElementorWidgets/CursussenWidget.php:95
+msgid "Komma-gescheiden. Categorieën in deze lijst komen eerst, in deze volgorde. De rest volgt alfabetisch."
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:30
+msgid "Trainiq — Boekingskalender"
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:53
+msgid "Kalender"
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:58
+msgid "Cursus"
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:62
+msgid "Laat leeg om alle cursussen te tonen — de bezoeker kiest dan zelf."
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:70
+msgid "Genegeerd wanneer een specifieke cursus gekozen is."
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:75
+msgid "Filter op locatie"
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:78
+msgid "bijv. Rijswijk"
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:104
+msgid "Komma-gescheiden. Categorieën in deze lijst komen eerst, in deze volgorde."
+msgstr ""
+
+#: src/ElementorWidgets/KalenderWidget.php:143
+msgid "Alle cursussen (bezoeker kiest zelf)"
+msgstr ""
+
+#: src/Snippets.php:57
+msgid "Trainiq: the plugin is not connected. Go to Settings → Trainiq."
+msgstr "Trainiq: de plugin is nog niet gekoppeld. Ga naar Instellingen → Trainiq."
+
+#. translators: %s is an example of the shortcode.
+#: src/Snippets.php:62
+#, php-format
+msgid "Trainiq: name the course whose dates to show, like %s."
+msgstr "Trainiq: kies de cursus waarvan je de data wilt tonen, bijvoorbeeld %s."
+
+#: assets/js/block-snippets.js:37
+msgid "All categories"
+msgstr "Alle categorieën"
+
+#: assets/js/block-snippets.js:53
+msgid "Leave empty to show them all."
+msgstr "Laat leeg om ze allemaal te tonen."
+
+#: assets/js/block-snippets.js:56
+msgid "Show prices"
+msgstr "Prijzen tonen"
+
+#: assets/js/block-snippets.js:60
+msgid "Language"
+msgstr "Taal"
+
+#: assets/js/block-snippets.js:62
+msgid "Follow the school"
+msgstr "Zoals in Trainiq"
+
+#: assets/js/block-snippets.js:104
+msgid "Trainiq is not connected"
+msgstr "Trainiq is nog niet gekoppeld"
+
+#: assets/js/block-snippets.js:105
+msgid "Go to Settings → Trainiq to connect your platform."
+msgstr "Ga naar Instellingen → Trainiq om je platform te koppelen."
+
+#: assets/js/block-snippets.js:131
+msgid "Trainiq courses"
+msgstr "Trainiq cursussen"
+
+#: assets/js/block-snippets.js:132
+msgid "Course cards with a picture, a short text, the price and the next date."
+msgstr "Cursuskaarten met een afbeelding, een korte tekst, de prijs en de eerstvolgende datum."
+
+#: assets/js/block-snippets.js:138
+msgid "Featured courses"
+msgstr "Uitgelichte cursussen"
+
+#: assets/js/block-snippets.js:140
+msgid "First, then the others"
+msgstr "Eerst, daarna de rest"
+
+#: assets/js/block-snippets.js:141
+msgid "Only the featured ones"
+msgstr "Alleen de uitgelichte"
+
+#: assets/js/block-snippets.js:142
+msgid "No own place: all by name"
+msgstr "Geen eigen plek: alles op naam"
+
+#: assets/js/block-snippets.js:145
+msgid "You mark a course as featured in Trainiq, on the course itself."
+msgstr "Je zet een cursus op uitgelicht in Trainiq, bij de cursus zelf."
+
+#: assets/js/block-snippets.js:148
+msgid "Category"
+msgstr "Categorie"
+
+#: assets/js/block-snippets.js:152
+msgid "Search field"
+msgstr "Zoekveld"
+
+#: assets/js/block-snippets.js:155
+msgid "Number of courses"
+msgstr "Aantal cursussen"
+
+#: assets/js/block-snippets.js:161
+msgid "Trainiq upcoming dates"
+msgstr "Trainiq eerstvolgende data"
+
+#: assets/js/block-snippets.js:162
+msgid "The next dates across your courses, each linking to its booking."
+msgstr "De eerstvolgende data van je cursussen, elk met een link om te boeken."
+
+#: assets/js/block-snippets.js:168
+#: assets/js/block-snippets.js:185
+msgid "Course"
+msgstr "Cursus"
+
+#: assets/js/block-snippets.js:168
+msgid "All courses"
+msgstr "Alle cursussen"
+
+#: assets/js/block-snippets.js:171
+msgid "Number of dates (5 when empty)"
+msgstr "Aantal data (5 als je niets invult)"
+
+#: assets/js/block-snippets.js:177
+msgid "Choose a course in the block settings."
+msgstr "Kies een cursus in de instellingen van het blok."
+
+#: assets/js/block-snippets.js:178
+msgid "Trainiq course dates"
+msgstr "Trainiq data van een cursus"
+
+#: assets/js/block-snippets.js:179
+msgid "Every date of one course, with place, free places and price."
+msgstr "Alle data van één cursus, met plaats, vrije plekken en prijs."
+
+#: assets/js/block-snippets.js:185
+msgid "Choose a course"
+msgstr "Kies een cursus"
+
+#: assets/js/block-snippets.js:188
+msgid "Number of dates shown first"
+msgstr "Aantal data dat eerst zichtbaar is"
