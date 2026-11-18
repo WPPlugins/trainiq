@@ -2,9 +2,9 @@
 Contributors: trainiq
 Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.0
+Stable tag: 2.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,10 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 
 == Changelog ==
 
+= 2.0.1 =
+* Getest met WordPress 7.1.
+* Een cursus die je op factuur laat betalen: na het inschrijven ziet je bezoeker "Inschrijving ontvangen". Jij bevestigt de inschrijving, daarna krijgt de cursist de factuur per e-mail.
+
 = 2.0.0 =
 * Nieuw ontwerp en een nieuwe manier van boeken. Je website laat je cursussen zien; boeken gebeurt op je Trainiq-platform, in het nieuwe ontwerp.
 * Drie nieuwe blokken: "Trainiq cursussen" (cursuskaarten met afbeelding, korte tekst, prijs en eerstvolgende datum), "Trainiq eerstvolgende data" en "Trainiq data van een cursus". Je stelt ze in via het zijpaneel en ziet in de editor meteen het resultaat. Ze bestaan ook als shortcode: `[trainiq_courses]`, `[trainiq_upcoming]` en `[trainiq_dates]`.
@@ -122,6 +126,9 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 * Initial release.
 
 == Upgrade Notice ==
+
+= 2.0.1 =
+Getest met WordPress 7.1, en de juiste melding na inschrijven voor een cursus op factuur.
 
 = 2.0.0 =
 Nieuwe blokken voor cursuskaarten en data in een nieuw ontwerp. Je bestaande shortcodes en pagina's blijven werken; je hoeft niets aan te passen.

@@ -362,6 +362,8 @@
             'booking_confirmed_text': 'Je boeking is bevestigd. Er is niets te betalen.',
             'complete_payment_text': 'Rond je betaling af om je boeking te bevestigen.',
             'invoice_email_text': 'Je ontvangt per e-mail een factuur met betaallink om je boeking te bevestigen.',
+            'on_invoice_title': 'Inschrijving ontvangen!',
+            'on_invoice_text': 'We bevestigen je inschrijving zo snel mogelijk. Daarna krijg je de factuur per e-mail.',
             'payment_pending_warning': '<strong>Let op:</strong> je boeking is pas bevestigd zodra je hebt betaald.',
             'view_invoice_btn': 'Factuur bekijken',
             'pay_now_btn': 'Nu betalen',
@@ -623,6 +625,8 @@
             'booking_confirmed_text': 'Your booking is confirmed. There is nothing to pay.',
             'complete_payment_text': 'Complete your payment to confirm your booking.',
             'invoice_email_text': 'You\'ll receive an invoice by email with a payment link to confirm your booking.',
+            'on_invoice_title': 'Registration received!',
+            'on_invoice_text': 'We will confirm your registration as soon as we can. You will then receive the invoice by email.',
             'payment_pending_warning': '<strong>Note:</strong> your booking is only confirmed once you\'ve paid.',
             'view_invoice_btn': 'View invoice',
             'pay_now_btn': 'Pay now',
@@ -847,6 +851,8 @@
             'booking_confirmed_text': 'Ihre Buchung ist bestätigt. Es ist nichts zu bezahlen.',
             'complete_payment_text': 'Schließen Sie die Zahlung ab, um Ihre Buchung zu bestätigen.',
             'invoice_email_text': 'Sie erhalten per E-Mail eine Rechnung mit einem Zahlungslink, um Ihre Buchung zu bestätigen.',
+            'on_invoice_title': 'Anmeldung erhalten!',
+            'on_invoice_text': 'Wir bestätigen Ihre Anmeldung so bald wie möglich. Danach erhalten Sie die Rechnung per E-Mail.',
             'payment_pending_warning': '<strong>Hinweis:</strong> Ihre Buchung ist erst nach der Zahlung bestätigt.',
             'view_invoice_btn': 'Rechnung ansehen',
             'pay_now_btn': 'Jetzt bezahlen',
@@ -4273,7 +4279,8 @@
                 .then(function (result) {
                     // Paid gateway (Mollie/Stripe/Informer-direct): redirect
                     // straight to the checkout URL.
-                    if (result.payment_url && result.provider && result.provider !== 'manual') {
+                    // A course paid on invoice ('invoice'): booked, no checkout, confirmed here.
+                    if (result.payment_url && result.provider && result.provider !== 'manual' && result.provider !== 'invoice') {
                         window.location.href = result.payment_url;
                         return;
                     }
@@ -4318,14 +4325,17 @@
         const isInformerDirect = provider === 'informer_direct';
         const isInformerFallback = provider === 'informer';
         const isFree = !!result.free; // gratis boeking: geen factuur, niets te betalen
+        const isOnInvoice = provider === 'invoice'; // a request the opleider confirms; the invoice is mailed after that
 
         let html = '<div class="tiq-w">';
         html += '<div class="tiq-w-done">';
         html += '<div class="tiq-w-done-icon">✓</div>';
-        html += '<div class="tiq-w-done-title">' + (isFree ? t(state, 'booking_confirmed_title') : t(state, 'booking_created_title')) + '</div>';
+        html += '<div class="tiq-w-done-title">' + (isOnInvoice ? t(state, 'on_invoice_title') : isFree ? t(state, 'booking_confirmed_title') : t(state, 'booking_created_title')) + '</div>';
 
         if (isFree) {
             html += '<div class="tiq-w-done-text">' + t(state, 'booking_confirmed_text') + '</div>';
+        } else if (isOnInvoice) {
+            html += '<div class="tiq-w-done-text">' + t(state, 'on_invoice_text') + '</div>';
         } else if (isInformerDirect) {
             html += '<div class="tiq-w-done-text">' + t(state, 'complete_payment_text') + '</div>';
         } else if (isInformerFallback) {
@@ -4340,7 +4350,8 @@
         // promising it to a non-euro tenant's cursist promised something they
         // could not use — and which method they get is the gateway's call,
         // not ours. Same reasoning as templates/payment/invoice_pending.
-        if (!isFree) {
+        // A course on invoice: the opleider confirms first, the invoice follows by mail, so nothing to open yet.
+        if (!isFree && !isOnInvoice) {
             const btnLabel = isInformerFallback ? t(state, 'view_invoice_btn') : t(state, 'pay_now_btn');
             html += '<a href="' + escapeAttr(result.payment_url) + '" class="tiq-w-pay-btn">' + escapeHtml(btnLabel) + '</a>';
         }
