@@ -1,7 +1,8 @@
 /*
  * Trainiq snippets: what a school's own website shows about its courses.
  * Three blocks that only inform: a card links to the course's page at
- * Trainiq, a date to the school's booking page there.
+ * Trainiq (or the website's own page of it, data-pages), a date to the
+ * school's booking page there.
  *
  *   <div class="trainiq-courses"></div>    a search field and the course cards
  *   <div class="trainiq-upcoming"></div>   the next dates, across the courses
@@ -17,6 +18,8 @@
  * trainiq-courses:  data-featured="first|only|off"   featured courses first (default), only those, or by name
  *                   data-category="Name"             only the courses of this category
  *                   data-search="no"                 without the search field
+ *                   data-pages='{"slug":"https://…"}'  the website's own page per course: its card opens
+ *                                                    that page instead of the course's page at Trainiq
  * trainiq-upcoming: data-course="slug"               only the dates of this course
  * trainiq-dates:    data-course="slug"               the course (required)
  *
@@ -138,6 +141,22 @@
         return ctx.instance + '/course/' + encodeURIComponent(slug);
     }
 
+    /** A card opens the website's own page of the course when it has one (data-pages), else the course's page at Trainiq. */
+    function cardLink(ctx, slug) {
+        var own = Object.prototype.hasOwnProperty.call(ctx.pages, slug) ? webAddress(ctx.pages[slug]) : '';
+        return own || link(ctx, slug);
+    }
+
+    /** data-pages as {slug: address}; anything unreadable counts as no pages. */
+    function pagesOf(raw) {
+        try {
+            var pages = JSON.parse(raw || '{}');
+            return pages && typeof pages === 'object' && !Array.isArray(pages) ? pages : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
     function pill(ctx, availability) {
         var kind = { full: 'full', few: 'few' }[availability] || 'available';
         return '<span class="tiq-s-pill tiq-s-pill--' + kind + '">' + esc(t(ctx, 'pill_' + kind)) + '</span>';
@@ -234,7 +253,7 @@
         // Only a course that has a picture shows one: there is no placeholder for the others.
         var top = picture ? '<span class="tiq-s-card-img"><img src="' + esc(picture) + '" alt="" loading="lazy"></span>' : '';
         var eyebrow = [c.featured === true ? '<b>' + esc(t(ctx, 'snippet_featured')) + '</b>' : '', esc(c.category || '')].filter(Boolean).join(' · ');
-        return '<a class="tiq-s-card" data-course="' + esc(c.slug) + '" href="' + esc(link(ctx, c.slug)) + '">' + top
+        return '<a class="tiq-s-card" data-course="' + esc(c.slug) + '" href="' + esc(cardLink(ctx, c.slug)) + '">' + top
             + '<span class="tiq-s-card-body">'
             + (eyebrow ? '<span class="tiq-s-eyebrow">' + eyebrow + '</span>' : '')
             + '<span class="tiq-s-card-title">' + esc(c.name) + '</span>'
@@ -354,6 +373,7 @@
             featured: ['only', 'off'].indexOf(featured) === -1 ? 'first' : featured,
             category: (el.getAttribute('data-category') || '').trim(),
             course: (el.getAttribute('data-course') || '').trim(),
+            pages: pagesOf(el.getAttribute('data-pages')),
             labels: {}, config: { currency_symbol: '' }, courses: [], overview: {}, dates: {}, search: '', all: false
         };
         el.classList.add('tiq-s');

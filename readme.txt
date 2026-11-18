@@ -4,7 +4,7 @@ Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.1
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,7 +20,7 @@ Trainiq is a Dutch course-administration platform for training providers (BHV, E
 * Online booking with direct payment (iDEAL, credit card, invoice)
 * Automatic availability and capacity tracking
 * Works as shortcode (`[trainiq_kalender]` for a single-course calendar, `[trainiq_cursussen]` for a full course overview, `[trainiq_opleidingen]` for the diploma programmes a school takes applications for, with their next start dates), as a Gutenberg block, or as an Elementor widget
-* Course snippets in a new design: `[trainiq_courses]` (course cards with a picture and a short text), `[trainiq_upcoming]` (the next dates) and `[trainiq_dates]` (the dates of one course). A card links to the course's page on your Trainiq platform, a date to your booking page there
+* Course snippets in a new design: `[trainiq_courses]` (course cards with a picture and a short text), `[trainiq_upcoming]` (the next dates) and `[trainiq_dates]` (the dates of one course). A card links to the course's own page on your website when you made one, else to the course's page on your Trainiq platform; a date links to your booking page there
 * Supports combination courses and stand-alone modules
 * Fully localised in Dutch for end-users (the WordPress admin pages are also Dutch since Trainiq's customer base is Dutch)
 
@@ -76,6 +76,10 @@ On each of them `show_price="no"` hides the prices and `locale` pins the languag
 
 Example: `[trainiq_courses featured="only" limit="3" search="no"]`
 
+= Can a course card open a page on my own website? =
+
+Yes, without any setting. A published page that holds the booking calendar of a course (`[trainiq_kalender cursus="…"]`, the Trainiq Kalender block or the Elementor widget) is that course's page, and its card in `[trainiq_courses]` opens it. A course without such a page opens its page on your Trainiq platform. When two pages hold the same course, the card opens the one changed last. **Trainiq** in the main menu lists the course pages the plugin found.
+
 In the block editor these are the blocks **Trainiq courses**, **Trainiq upcoming dates** and **Trainiq course dates**.
 
 = Can I place multiple calendars on a single page? =
@@ -93,6 +97,11 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 3. Trainiq Kalender block in the Gutenberg editor.
 
 == Changelog ==
+
+= 2.1.0 =
+* Een cursuskaart opent de pagina van die cursus op je eigen website. Heeft een gepubliceerde pagina de boekingskalender van een cursus (shortcode, blok of Elementor-widget), dan is dat de pagina van die cursus. Je hoeft niets in te stellen: een nieuwe cursuspagina telt mee zodra je hem publiceert.
+* Een cursus zonder eigen pagina opent zoals voorheen zijn pagina op je Trainiq-platform.
+* Onder Trainiq in het menu zie je welke cursuspagina's de plugin gevonden heeft.
 
 = 2.0.1 =
 * Getest met WordPress 7.1.
@@ -126,6 +135,9 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 * Initial release.
 
 == Upgrade Notice ==
+
+= 2.1.0 =
+Cursuskaarten openen je eigen cursuspagina's, zonder instellingen.
 
 = 2.0.1 =
 Getest met WordPress 7.1, en de juiste melding na inschrijven voor een cursus op factuur.

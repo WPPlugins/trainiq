@@ -262,3 +262,29 @@ msgstr "Kies een cursus"
 #: assets/js/block-snippets.js:188
 msgid "Number of dates shown first"
 msgstr "Aantal data dat eerst zichtbaar is"
+
+#: src/Settings.php
+msgid "Course pages on this website"
+msgstr "Cursuspagina's op deze website"
+
+#. translators: 1: the calendar shortcode, 2: the course cards shortcode.
+#, php-format
+#: src/Settings.php
+msgid "A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) is that course's page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq."
+msgstr "Een gepubliceerde pagina met de boekingskalender van een cursus (%1$s, het Trainiq-blok of de Elementor-widget) is de pagina van die cursus. De cursuskaarten van %2$s openen die pagina. Een cursus zonder eigen pagina opent zijn pagina op Trainiq."
+
+#: src/Settings.php
+msgid "No course pages found yet."
+msgstr "Nog geen cursuspagina's gevonden."
+
+#: src/Settings.php
+msgid "Course (slug)"
+msgstr "Cursus (slug)"
+
+#: src/Settings.php
+msgid "Page"
+msgstr "Pagina"
+
+#: src/Settings.php
+msgid "This course is on more than one page. The card opens the page that was updated last. Also on:"
+msgstr "Deze cursus staat op meer pagina's. De kaart opent de pagina die het laatst is bijgewerkt. Ook op:"

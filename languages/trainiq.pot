@@ -260,3 +260,29 @@ msgstr ""
 #: assets/js/block-snippets.js:188
 msgid "Number of dates shown first"
 msgstr ""
+
+#: src/Settings.php
+msgid "Course pages on this website"
+msgstr ""
+
+#. translators: 1: the calendar shortcode, 2: the course cards shortcode.
+#, php-format
+#: src/Settings.php
+msgid "A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) is that course's page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq."
+msgstr ""
+
+#: src/Settings.php
+msgid "No course pages found yet."
+msgstr ""
+
+#: src/Settings.php
+msgid "Course (slug)"
+msgstr ""
+
+#: src/Settings.php
+msgid "Page"
+msgstr ""
+
+#: src/Settings.php
+msgid "This course is on more than one page. The card opens the page that was updated last. Also on:"
+msgstr ""

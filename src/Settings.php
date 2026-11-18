@@ -161,7 +161,54 @@ class Settings
             <p>Gebruik de volgende shortcode op je cursuspagina's:</p>
             <code>[trainiq_kalender cursus="bhv-basis"]</code>
             <p class="description">Vervang <code>bhv-basis</code> door de slug van de cursus in Trainiq.</p>
+
+            <?php self::render_course_pages(); ?>
         </div>
+        <?php
+    }
+
+    /**
+     * The course pages the plugin found (CoursePages): a page with the
+     * calendar of a course is that course's page, and the course cards open
+     * it. Only shown, nothing to fill in.
+     */
+    private static function render_course_pages(): void
+    {
+        $found = CoursePages::found();
+        ksort($found);
+        ?>
+        <h2><?php esc_html_e('Course pages on this website', 'trainiq'); ?></h2>
+        <p><?php
+            echo wp_kses(sprintf(
+                /* translators: 1: the calendar shortcode, 2: the course cards shortcode. */
+                __('A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) is that course\'s page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq.', 'trainiq'),
+                '<code>[trainiq_kalender cursus="…"]</code>',
+                '<code>[trainiq_courses]</code>'
+            ), ['code' => []]);
+        ?></p>
+        <?php if ($found === []): ?>
+            <p class="description"><?php esc_html_e('No course pages found yet.', 'trainiq'); ?></p>
+        <?php else: ?>
+            <table class="widefat striped" style="max-width: 900px;">
+                <thead><tr><th><?php esc_html_e('Course (slug)', 'trainiq'); ?></th><th><?php esc_html_e('Page', 'trainiq'); ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($found as $slug => $ids): ?>
+                    <tr>
+                        <td><code><?php echo esc_html($slug); ?></code></td>
+                        <td>
+                            <a href="<?php echo esc_url((string) get_permalink($ids[0])); ?>"><?php echo esc_html(get_the_title($ids[0]) ?: '#' . $ids[0]); ?></a>
+                            <?php if (count($ids) > 1): ?>
+                                <p class="description" style="color: #A32D2D;">
+                                    <?php esc_html_e('This course is on more than one page. The card opens the page that was updated last. Also on:', 'trainiq'); ?>
+                                    <?php echo implode(', ', array_map(static fn (int $id): string => '<a href="' . esc_url((string) get_permalink($id)) . '">' . esc_html(get_the_title($id) ?: '#' . $id) . '</a>', array_slice($ids, 1))); ?>
+                                </p>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
         <?php
     }
 

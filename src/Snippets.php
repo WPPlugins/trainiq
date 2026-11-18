@@ -7,8 +7,9 @@ defined('ABSPATH') || exit;
 /**
  * The course snippets (assets/js/snippets.js): what a page shows about the
  * school's courses, in the look of the booking flow. They only inform: a
- * card links to the course's page at Trainiq, a date to the school's
- * booking page there.
+ * card opens the course's page on this website when one holds its booking
+ * calendar (CoursePages), else the course's page at Trainiq; a date opens
+ * the school's booking page there.
  *
  *   [trainiq_courses]                          a search field and the course cards
  *   [trainiq_courses featured="only" limit="3" search="no"]   three featured courses, for a home page
@@ -16,8 +17,9 @@ defined('ABSPATH') || exit;
  *   [trainiq_upcoming limit="5"]               the next dates, across the courses
  *   [trainiq_dates course="forklift-basic"]    the dates of one course
  *
- * On each: show_price="no" and locale="en". Booking is not on this website:
- * the links open the school's own pages at Trainiq.
+ * On each: show_price="no" and locale="en". Booking is not done by these
+ * snippets: their links open the course's page here or the school's own
+ * pages at Trainiq.
  */
 class Snippets
 {
@@ -78,7 +80,16 @@ class Snippets
             . self::attr('data-limit', self::limit((string) $atts['limit']))
             . self::attr('data-show-price', self::isNo((string) $atts['show_price']) ? 'no' : '')
             . self::attr('data-locale', self::locale((string) $atts['locale']))
+            . self::attr('data-pages', $tag === 'trainiq_courses' ? self::pages() : '')
         );
+    }
+
+    /** The course pages on this website (CoursePages), for the cards to open; nothing when there are none. */
+    private static function pages(): string
+    {
+        $pages = CoursePages::map();
+
+        return $pages === [] ? '' : (string) wp_json_encode($pages, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /** The script's own change time, so an updated plugin is not served from a visitor's cache. */
@@ -96,7 +107,7 @@ class Snippets
     }
 
     /** A course slug as Trainiq writes them; anything else is left out. */
-    private static function slug(string $value): string
+    public static function slug(string $value): string
     {
         $value = strtolower(trim($value));
 
