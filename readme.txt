@@ -4,7 +4,7 @@ Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.0
+Stable tag: 2.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -78,7 +78,7 @@ Example: `[trainiq_courses featured="only" limit="3" search="no"]`
 
 = Can a course card open a page on my own website? =
 
-Yes, without any setting. A published page that holds the booking calendar of a course (`[trainiq_kalender cursus="…"]`, the Trainiq Kalender block or the Elementor widget) is that course's page, and its card in `[trainiq_courses]` opens it. A course without such a page opens its page on your Trainiq platform. When two pages hold the same course, the card opens the one changed last. **Trainiq** in the main menu lists the course pages the plugin found.
+Yes, without any setting. A published page with `[trainiq_dates course="…"]` or `[trainiq_kalender cursus="…"]` for a course is that course's page, and its card in `[trainiq_courses]` opens it. The Trainiq course dates block, the Trainiq Kalender block and the Elementor widget count too. A course without such a page opens its page on your Trainiq platform. When two pages hold the same course, the card opens the one changed last. **Trainiq** in the main menu lists the course pages the plugin found.
 
 In the block editor these are the blocks **Trainiq courses**, **Trainiq upcoming dates** and **Trainiq course dates**.
 
@@ -97,6 +97,9 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 3. Trainiq Kalender block in the Gutenberg editor.
 
 == Changelog ==
+
+= 2.1.1 =
+* Ook een pagina met de data van één cursus (`[trainiq_dates course="…"]` of het blok Trainiq data van een cursus) is de pagina van die cursus. De cursuskaart opent dan die pagina, net als bij een pagina met de boekingskalender.
 
 = 2.1.0 =
 * Een cursuskaart opent de pagina van die cursus op je eigen website. Heeft een gepubliceerde pagina de boekingskalender van een cursus (shortcode, blok of Elementor-widget), dan is dat de pagina van die cursus. Je hoeft niets in te stellen: een nieuwe cursuspagina telt mee zodra je hem publiceert.
@@ -135,6 +138,9 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 * Initial release.
 
 == Upgrade Notice ==
+
+= 2.1.1 =
+Een pagina met de data van een cursus opent nu ook vanaf de cursuskaart.
 
 = 2.1.0 =
 Cursuskaarten openen je eigen cursuspagina's, zonder instellingen.

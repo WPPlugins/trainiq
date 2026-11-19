@@ -267,11 +267,11 @@ msgstr "Aantal data dat eerst zichtbaar is"
 msgid "Course pages on this website"
 msgstr "Cursuspagina's op deze website"
 
-#. translators: 1: the calendar shortcode, 2: the course cards shortcode.
+#. translators: 1: the calendar shortcode, 2: the course cards shortcode, 3: the course dates shortcode.
 #, php-format
 #: src/Settings.php
-msgid "A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) is that course's page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq."
-msgstr "Een gepubliceerde pagina met de boekingskalender van een cursus (%1$s, het Trainiq-blok of de Elementor-widget) is de pagina van die cursus. De cursuskaarten van %2$s openen die pagina. Een cursus zonder eigen pagina opent zijn pagina op Trainiq."
+msgid "A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) or the dates of a course (%3$s or the Trainiq course dates block) is that course's page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq."
+msgstr "Een gepubliceerde pagina met de boekingskalender van een cursus (%1$s, het Trainiq-blok of de Elementor-widget) of de data van een cursus (%3$s of het blok Trainiq data van een cursus) is de pagina van die cursus. De cursuskaarten van %2$s openen die pagina. Een cursus zonder eigen pagina opent zijn pagina op Trainiq."
 
 #: src/Settings.php
 msgid "No course pages found yet."

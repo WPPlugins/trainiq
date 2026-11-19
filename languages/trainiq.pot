@@ -265,10 +265,10 @@ msgstr ""
 msgid "Course pages on this website"
 msgstr ""
 
-#. translators: 1: the calendar shortcode, 2: the course cards shortcode.
+#. translators: 1: the calendar shortcode, 2: the course cards shortcode, 3: the course dates shortcode.
 #, php-format
 #: src/Settings.php
-msgid "A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) is that course's page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq."
+msgid "A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) or the dates of a course (%3$s or the Trainiq course dates block) is that course's page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq."
 msgstr ""
 
 #: src/Settings.php

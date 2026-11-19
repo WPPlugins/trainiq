@@ -180,10 +180,11 @@ class Settings
         <h2><?php esc_html_e('Course pages on this website', 'trainiq'); ?></h2>
         <p><?php
             echo wp_kses(sprintf(
-                /* translators: 1: the calendar shortcode, 2: the course cards shortcode. */
-                __('A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) is that course\'s page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq.', 'trainiq'),
+                /* translators: 1: the calendar shortcode, 2: the course cards shortcode, 3: the course dates shortcode. */
+                __('A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) or the dates of a course (%3$s or the Trainiq course dates block) is that course\'s page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq.', 'trainiq'),
                 '<code>[trainiq_kalender cursus="…"]</code>',
-                '<code>[trainiq_courses]</code>'
+                '<code>[trainiq_courses]</code>',
+                '<code>[trainiq_dates course="…"]</code>'
             ), ['code' => []]);
         ?></p>
         <?php if ($found === []): ?>

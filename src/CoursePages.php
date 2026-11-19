@@ -7,7 +7,9 @@ defined('ABSPATH') || exit;
 /**
  * Which page on this website is the page of a Trainiq course: a published
  * page that holds the booking calendar of that course, as the shortcode
- * [trainiq_kalender cursus="slug"], the Trainiq block or the Elementor widget.
+ * [trainiq_kalender cursus="slug"], the Trainiq block or the Elementor widget,
+ * or the dates of that course, as [trainiq_dates course="slug"] or the
+ * "Trainiq course dates" block (2.1.1).
  *
  * The course cards ([trainiq_courses]) open that page; a course without one
  * opens its page at Trainiq. Nobody keeps a list by hand: a course page
@@ -17,7 +19,20 @@ defined('ABSPATH') || exit;
  */
 class CoursePages
 {
-    private const CACHE = 'trainiq_course_pages';
+    /**
+     * The cached map. Its key names what it was found with: a map 2.1.0 cached knows only the calendar, so
+     * after the update to 2.1.1 a card would point to Trainiq for up to a day while a dates page exists.
+     */
+    public const CACHE = 'trainiq_course_pages_v2';
+
+    /** Keys of earlier versions, removed so they don't linger in the options table. */
+    private const OLD_CACHES = ['trainiq_course_pages'];
+
+    /** The shortcodes that make a page a course's page, with the attribute that names the course. */
+    private const SHORTCODES = ['trainiq_kalender' => 'cursus', 'trainiq_dates' => 'course'];
+
+    /** The same for the blocks. */
+    private const BLOCKS = ['trainiq/kalender' => 'cursus', 'trainiq/dates' => 'course'];
 
     public static function init(): void
     {
@@ -32,7 +47,9 @@ class CoursePages
 
     public static function forget(): void
     {
-        delete_transient(self::CACHE);
+        foreach ([self::CACHE, ...self::OLD_CACHES] as $key) {
+            delete_transient($key);
+        }
     }
 
     /** @param mixed $metaId @param mixed $postId */
@@ -56,6 +73,9 @@ class CoursePages
             if (is_string($url) && $url !== '') {
                 $map[$slug] = $url;
             }
+        }
+        foreach (self::OLD_CACHES as $key) {
+            delete_transient($key);
         }
         set_transient(self::CACHE, $map, DAY_IN_SECONDS);
 
@@ -92,9 +112,9 @@ class CoursePages
     }
 
     /**
-     * The courses whose calendar this content holds: the shortcode (also inside
-     * a shortcode block) and the Trainiq block. A calendar without a course
-     * shows all courses, so it is the page of none.
+     * The courses whose calendar or dates this content holds: the shortcodes
+     * (also inside a shortcode block) and the Trainiq blocks. A calendar
+     * without a course shows all courses, so it is the page of none.
      *
      * @return list<string>
      */
@@ -104,19 +124,22 @@ class CoursePages
         // Read as WordPress reads it (do_shortcode): self-closing and enclosing
         // forms count; [[trainiq_kalender …]] is an escaped example that shows
         // as text, so it is the page of no course.
-        if (preg_match_all('/' . get_shortcode_regex(['trainiq_kalender']) . '/', $content, $shortcodes, PREG_SET_ORDER)) {
+        if (preg_match_all('/' . get_shortcode_regex(array_keys(self::SHORTCODES)) . '/', $content, $shortcodes, PREG_SET_ORDER)) {
             foreach ($shortcodes as $shortcode) {
                 if ($shortcode[1] === '[' && ($shortcode[6] ?? '') === ']') {
                     continue;
                 }
                 $atts = shortcode_parse_atts($shortcode[3]);
-                $slugs[] = is_array($atts) && is_string($atts['cursus'] ?? null) ? $atts['cursus'] : '';
+                $name = self::SHORTCODES[$shortcode[2]];
+                $slugs[] = is_array($atts) && is_string($atts[$name] ?? null) ? $atts[$name] : '';
             }
         }
-        if (preg_match_all('/<!--\s*wp:trainiq\/kalender\s+(\{.*?\})\s*\/?-->/s', $content, $blocks)) {
-            foreach ($blocks[1] as $json) {
-                $attributes = json_decode($json, true);
-                $slugs[] = is_array($attributes) && is_string($attributes['cursus'] ?? null) ? $attributes['cursus'] : '';
+        foreach (self::BLOCKS as $block => $name) {
+            if (preg_match_all('/<!--\s*wp:' . preg_quote($block, '/') . '\s+(\{.*?\})\s*\/?-->/s', $content, $blocks)) {
+                foreach ($blocks[1] as $json) {
+                    $attributes = json_decode($json, true);
+                    $slugs[] = is_array($attributes) && is_string($attributes[$name] ?? null) ? $attributes[$name] : '';
+                }
             }
         }
 
@@ -137,7 +160,7 @@ class CoursePages
         }
         $slugs = [];
         array_walk_recursive($data, static function ($value) use (&$slugs): void {
-            if (is_string($value) && strpos($value, '[trainiq_kalender') !== false) {
+            if (is_string($value) && (strpos($value, '[trainiq_kalender') !== false || strpos($value, '[trainiq_dates') !== false)) {
                 array_push($slugs, ...self::slugsIn($value));
             }
         });
@@ -174,15 +197,18 @@ class CoursePages
             return [];
         }
         $calendar = '%' . $wpdb->esc_like('trainiq_kalender') . '%';
+        $dates = '%' . $wpdb->esc_like('trainiq_dates') . '%';
         $block = '%' . $wpdb->esc_like('wp:trainiq/kalender') . '%';
+        $datesBlock = '%' . $wpdb->esc_like('wp:trainiq/dates') . '%';
         $in = implode(', ', array_fill(0, count($types), '%s'));
         $sql = "SELECT p.ID, p.post_content, p.post_password, m.meta_value AS elementor
             FROM {$wpdb->posts} p
             LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_elementor_data'
             WHERE p.post_status = 'publish' AND p.post_type IN ($in)
-              AND (p.post_content LIKE %s OR p.post_content LIKE %s OR m.meta_value LIKE %s)
+              AND (p.post_content LIKE %s OR p.post_content LIKE %s OR p.post_content LIKE %s OR p.post_content LIKE %s
+                OR m.meta_value LIKE %s OR m.meta_value LIKE %s)
             ORDER BY p.post_modified_gmt DESC, p.ID DESC";
 
-        return $wpdb->get_results($wpdb->prepare($sql, ...array_merge($types, [$calendar, $block, $calendar])), ARRAY_A) ?: [];
+        return $wpdb->get_results($wpdb->prepare($sql, ...array_merge($types, [$calendar, $dates, $block, $datesBlock, $calendar, $dates])), ARRAY_A) ?: [];
     }
 }
