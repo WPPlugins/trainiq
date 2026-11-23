@@ -178,6 +178,14 @@
             'placeholder_postal_code': '1234AB',
             'placeholder_city': 'Amsterdam',
             'summary_total_excl_vat': 'Totaal excl. BTW',
+            'discount_label': 'Kortingscode',
+            'discount_placeholder': 'Bijv. LEERBUDGET10',
+            'discount_apply': 'Toepassen',
+            'discount_remove': 'Verwijderen',
+            'discount_applied_all': 'Kortingscode %code% toegepast: %pct%% korting op de cursusprijs.',
+            'discount_applied_some': 'Kortingscode %code% toegepast op %applied%: %pct%% korting. Geldt niet voor: %others%.',
+            'discount_line': 'Korting %code% (%pct%%)',
+            'discount_check_failed': 'De kortingscode kon niet worden gecontroleerd. Probeer het nog een keer.',
             'error_generic': 'Er ging iets mis. Probeer opnieuw.',
             'traj_load_error': 'Er ging iets mis bij het laden van de opleidingen.',
             'traj_empty': 'Er zijn op dit moment geen opleidingen open voor aanmelding.',
@@ -441,6 +449,14 @@
             'placeholder_postal_code': '1234AB',
             'placeholder_city': 'Amsterdam',
             'summary_total_excl_vat': 'Total excl. VAT',
+            'discount_label': 'Discount code',
+            'discount_placeholder': 'E.g. LEERBUDGET10',
+            'discount_apply': 'Apply',
+            'discount_remove': 'Remove',
+            'discount_applied_all': 'Discount code %code% applied: %pct%% off the course price.',
+            'discount_applied_some': 'Discount code %code% applied to %applied%: %pct%% off. Not valid for: %others%.',
+            'discount_line': 'Discount %code% (%pct%%)',
+            'discount_check_failed': 'The discount code could not be checked. Please try again.',
             'error_generic': 'Something went wrong. Please try again.',
             'traj_load_error': 'Something went wrong while loading the programmes.',
             'traj_empty': 'There are currently no programmes open for enrolment.',
@@ -667,6 +683,14 @@
             'placeholder_postal_code': '12345',
             'placeholder_city': 'Musterstadt',
             'summary_total_excl_vat': 'Gesamt exkl. MwSt.',
+            'discount_label': 'Rabattcode',
+            'discount_placeholder': 'Z. B. LEERBUDGET10',
+            'discount_apply': 'Einlösen',
+            'discount_remove': 'Entfernen',
+            'discount_applied_all': 'Rabattcode %code% eingelöst: %pct%% Rabatt auf den Kurspreis.',
+            'discount_applied_some': 'Rabattcode %code% eingelöst für %applied%: %pct%% Rabatt. Gilt nicht für: %others%.',
+            'discount_line': 'Rabatt %code% (%pct%%)',
+            'discount_check_failed': 'Der Rabattcode konnte nicht geprüft werden. Bitte versuchen Sie es noch einmal.',
             'error_generic': 'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.',
             'traj_load_error': 'Beim Laden der Lehrgänge ist ein Fehler aufgetreten.',
             'traj_empty': 'Derzeit sind keine Lehrgänge für die Einschreibung geöffnet.',
@@ -1393,6 +1417,9 @@
             if (cfg && typeof cfg.terms_url === 'string' && /^https?:\/\//.test(cfg.terms_url)) {
                 state.termsUrl = cfg.terms_url;
             }
+            // A discount code switched on at the tenant: the checkout shows its code field. An older tenant sends
+            // no flag, and the field stays away.
+            state.discountCodes = !!(cfg && cfg.discount_codes === true);
             // The tenant's language wins over <html lang>, but never over an
             // embed that pinned data-tiq-locale on purpose.
             if (cfg && typeof cfg.locale === 'string' && !localeIsPinned(container)) {
@@ -4137,6 +4164,174 @@
 
     // ─── Checkout ─────────────────────────────────────────────────────
 
+    // ─── Discount code (checkout) ─────────────────────────────────────
+
+    /** The discount on cart position i, excl. VAT, as the server answered it; 0 without one. */
+    function cartItemDiscount(state, i) {
+        return state.discount && state.discount.perItem[i] ? state.discount.perItem[i] : 0;
+    }
+
+    function cartItemName(item) {
+        return item.type === 'course' ? item.session.course.name : item.combi.name;
+    }
+
+    /** The checkout's summary: a line per position, a discount line under each discounted one, the total. */
+    function checkoutSummaryHtml(state) {
+        let html = '';
+        let discountTotal = 0;
+        state.cart.forEach(function (item, i) {
+            html += '<div class="tiq-w-sum-row">';
+            if (item.type === 'course') {
+                let optSuffix = '';
+                (item.options || []).forEach(function (o) { optSuffix += ' + ' + escapeHtml(o.name); });
+                if (item.session.elearning) {
+                    html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">' + t(state, 'elearning_suffix') + '</span></div>';
+                } else {
+                    const d = new Date(item.session.date + 'T00:00:00');
+                    html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">— ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + '</span></div>';
+                }
+            } else {
+                const d = new Date(item.date + 'T00:00:00');
+                html += '<div>' + escapeHtml(item.combi.name) + ' <span style="color:#888;">— ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + '</span></div>';
+            }
+            if (state.showPrice) html += '<div>' + formatPrice(state, cartItemTotal(item)) + '</div>';
+            html += '</div>';
+            const discount = cartItemDiscount(state, i);
+            if (discount > 0) {
+                discountTotal += discount;
+                html += '<div class="tiq-w-sum-row tiq-w-sum-discount" data-tiq-discount-line>';
+                html += '<div>' + escapeHtml(t(state, 'discount_line', { code: state.discount.code, pct: state.discount.percentage })) + '</div>';
+                if (state.showPrice) html += '<div>−' + formatPrice(state, discount) + '</div>';
+                html += '</div>';
+            }
+        });
+        if (state.showPrice) {
+            const total = Math.round((cartTotal(state) - discountTotal) * 100) / 100;
+            html += '<div class="tiq-w-sum-total"><strong>' + t(state, 'summary_total_excl_vat') + '</strong><strong data-tiq-summary-total>' + formatPrice(state, total) + '</strong></div>';
+        }
+        return html;
+    }
+
+    /**
+     * "Toepassen": asks the tenant what the typed code does for every position of the cart (a combi position as a
+     * combi, so the tenant's own order of refusals holds). Courses it fits get their discount in the summary; when
+     * it fits none, the tenant's refusal is shown. The booking sends the code along and the tenant checks it again.
+     */
+    /** The code as the tenant keeps it, to compare what is typed with what was checked. */
+    function normalCode(text) {
+        return String(text || '').trim().toUpperCase();
+    }
+
+    /**
+     * Typed but not yet checked: the booking does not go until the customer has seen what the code does
+     * (change evaluator on #723: never at full price without a word, never with a code not shown applied).
+     */
+    function discountUnchecked(state, modal) {
+        const input = modal.querySelector('#tiq-discount-code');
+        if (!input) return false;
+        const typed = normalCode(input.value);
+        return typed !== '' && state.discountChecked !== typed;
+    }
+
+    function applyDiscount(state, modal) {
+        const input = modal.querySelector('#tiq-discount-code');
+        const msg = modal.querySelector('#tiq-discount-msg');
+        const typed = (input.value || '').trim();
+        if (state.checkoutSending) return; // the booking went with the code as it was
+        state.discountTyped = typed;
+        state.discountChecked = null;
+        const redraw = function () { modal.querySelector('#tiq-checkout-summary').innerHTML = checkoutSummaryHtml(state); };
+        const say = function (text, ok) {
+            msg.textContent = text;
+            msg.className = 'tiq-w-discount-msg ' + (ok ? 'tiq-w-discount-msg--ok' : 'tiq-w-discount-msg--error');
+        };
+        // Each check has its number and the cart it was asked for: an answer counts only while it is the latest
+        // check, the checkout is still open and the cart is the same (Astra A3 on #723). While it runs, nothing is booked.
+        const gen = state.discountGen = (state.discountGen || 0) + 1;
+        const cartAsked = JSON.stringify(state.cart);
+        const current = function () { return state.discountGen === gen && modal.isConnected && JSON.stringify(state.cart) === cartAsked; };
+        const busy = function (on) {
+            state.discountBusy = on;
+            modal.querySelector('#tiq-discount-apply').disabled = on;
+            const submit = modal.querySelector('.tiq-w-submit');
+            if (submit) submit.disabled = on;
+        };
+        // The old discount is gone the moment a new check starts, on screen too (Astra A2 on #723).
+        state.discount = null;
+        msg.textContent = '';
+        redraw();
+        if (typed === '') { busy(false); return; }
+        busy(true);
+        const checks = state.cart.map(function (item) {
+            const courseId = item.type === 'course'
+                ? item.session.course.id
+                : (item.combi.courses && item.combi.courses[0] ? item.combi.courses[0].id : null);
+            if (!courseId) return Promise.resolve({ applies: false });
+            return api(state, '/api/discount-codes/check?code=' + encodeURIComponent(typed) + '&course=' + encodeURIComponent(courseId) + (item.type === 'combi' ? '&combi=1' : ''));
+        });
+        Promise.all(checks).then(function (answers) {
+            if (!current()) return;
+            busy(false);
+            // Only a real answer for every position counts as checked: a refused request (429, 500) or an unreadable
+            // one is a failed check, and the next press checks again (Astra A4 on #723).
+            if (!answers.every(function (a) { return a && typeof a.applies === 'boolean'; })) {
+                state.discount = null;
+                say(t(state, 'discount_check_failed'), false);
+                redraw();
+                return;
+            }
+            // Shown to the customer, applied or refused: the booking may go now, with or without it.
+            state.discountChecked = normalCode(typed);
+            const perItem = {};
+            const applied = [];
+            const others = [];
+            let refusal = null;
+            let fit = null;
+            answers.forEach(function (a, i) {
+                if (a && a.applies === true) {
+                    perItem[i] = parseFloat(a.discount_excl_vat);
+                    applied.push(cartItemName(state.cart[i]));
+                    fit = a;
+                } else {
+                    others.push(cartItemName(state.cart[i]));
+                    if (refusal === null && a && (a.message || a.error)) refusal = a.message || a.error;
+                }
+            });
+            if (fit === null) {
+                say(refusal || t(state, 'error_generic'), false);
+                redraw();
+                return;
+            }
+            state.discount = { code: fit.code, percentage: fit.percentage, perItem: perItem };
+            say(others.length
+                ? t(state, 'discount_applied_some', { code: fit.code, applied: applied.join(', '), pct: fit.percentage, others: others.join(', ') })
+                : t(state, 'discount_applied_all', { code: fit.code, pct: fit.percentage }), true);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'tiq-w-discount-remove';
+            remove.textContent = t(state, 'discount_remove');
+            remove.addEventListener('click', function () {
+                if (state.checkoutSending) return;
+                state.discountGen++;
+                state.discount = null;
+                state.discountTyped = '';
+                state.discountChecked = null;
+                input.value = '';
+                msg.textContent = '';
+                redraw();
+            });
+            msg.appendChild(document.createTextNode(' '));
+            msg.appendChild(remove);
+            redraw();
+        }).catch(function () {
+            if (!current()) return;
+            busy(false);
+            state.discount = null;
+            say(t(state, 'discount_check_failed'), false);
+            redraw();
+        });
+    }
+
     function renderCheckout(state, container) {
         if (state.cart.length === 0) { state.step = 'catalog'; render(state, container); return; }
 
@@ -4161,30 +4356,25 @@
         html += '<button type="button" class="tiq-w-modal-close" aria-label="' + escapeAttr(t(state, 'cta_close')) + '">×</button>';
         html += '</div>';
 
+        // A code applies to the cart as it is when the checkout opens: it starts empty each time, and a check still
+        // running from an earlier opening no longer counts.
+        state.discount = null;
+        state.discountBusy = false;
+        state.checkoutSending = false;
+        state.discountChecked = null;
+        state.discountGen = (state.discountGen || 0) + 1;
         html += '<div class="tiq-w-modal-body">';
-        html += '<div class="tiq-w-summary">';
-        state.cart.forEach(function (item) {
-            html += '<div class="tiq-w-sum-row">';
-            if (item.type === 'course') {
-                let optSuffix = '';
-                (item.options || []).forEach(function (o) { optSuffix += ' + ' + escapeHtml(o.name); });
-                if (item.session.elearning) {
-                    html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">' + t(state, 'elearning_suffix') + '</span></div>';
-                } else {
-                    const d = new Date(item.session.date + 'T00:00:00');
-                    html += '<div>' + escapeHtml(item.session.course.name) + optSuffix + ' <span style="color:#888;">— ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + '</span></div>';
-                }
-            } else {
-                const d = new Date(item.date + 'T00:00:00');
-                html += '<div>' + escapeHtml(item.combi.name) + ' <span style="color:#888;">— ' + d.getDate() + ' ' + MONTHS_NL[d.getMonth()] + '</span></div>';
-            }
-            if (state.showPrice) html += '<div>' + formatPrice(state,cartItemTotal(item)) + '</div>';
+        html += '<div class="tiq-w-summary" id="tiq-checkout-summary">' + checkoutSummaryHtml(state) + '</div>';
+        if (state.discountCodes) {
+            html += '<div class="tiq-w-discount" data-tiq-discount>';
+            html += '<label for="tiq-discount-code">' + t(state, 'discount_label') + '</label>';
+            html += '<div class="tiq-w-discount-row">';
+            html += '<input type="text" id="tiq-discount-code" autocomplete="off" maxlength="32" placeholder="' + escapeAttr(t(state, 'discount_placeholder')) + '" value="' + escapeAttr(state.discountTyped || '') + '">';
+            html += '<button type="button" class="tiq-w-discount-apply" id="tiq-discount-apply">' + t(state, 'discount_apply') + '</button>';
             html += '</div>';
-        });
-        if (state.showPrice) {
-            html += '<div class="tiq-w-sum-total"><strong>' + t(state, 'summary_total_excl_vat') + '</strong><strong>' + formatPrice(state,cartTotal(state)) + '</strong></div>';
+            html += '<div class="tiq-w-discount-msg" id="tiq-discount-msg" role="status" aria-live="polite"></div>';
+            html += '</div>';
         }
-        html += '</div>';
 
         html += '<form class="tiq-w-form" id="tiq-form">';
         html += '<div class="tiq-w-form-row"><label>' + t(state, 'field_first_name') + ' *</label><input type="text" name="first_name" required placeholder="' + t(state, 'placeholder_first_name') + '"></div>';
@@ -4221,11 +4411,33 @@
             render(state, container);
         }
         modal.querySelector('.tiq-w-modal-close').addEventListener('click', closeModal);
+        const discountApply = modal.querySelector('#tiq-discount-apply');
+        if (discountApply) {
+            discountApply.addEventListener('click', function () { applyDiscount(state, modal); });
+            const codeInput = modal.querySelector('#tiq-discount-code');
+            codeInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { e.preventDefault(); applyDiscount(state, modal); }
+            });
+            // What is typed stays when the checkout is closed and opened again.
+            codeInput.addEventListener('input', function () { state.discountTyped = codeInput.value; });
+            // A code from an earlier opening is checked again, against the cart as it is now.
+            if ((state.discountTyped || '').trim() !== '') applyDiscount(state, modal);
+        }
         modal.addEventListener('click', function (e) {
             if (e.target === modal) closeModal();
         });
 
         modal.querySelector('#tiq-form').addEventListener('submit', function (e) {
+            // While a discount code is being checked nothing is booked: the booking would go without it.
+            if (state.discountBusy) { e.preventDefault(); return; }
+            // A code typed but not checked: check it and show what it does; the customer books with the next press.
+            if (discountUnchecked(state, modal)) {
+                e.preventDefault();
+                applyDiscount(state, modal);
+                // Its result shows at the code, at the top of the pop-up: brought into view from the button.
+                modal.querySelector('[data-tiq-discount]').scrollIntoView({ block: 'center', behavior: 'smooth' });
+                return;
+            }
             // Hidden inputs can't surface the default "please fill this in"
             // bubble, so validate the custom datepicker value by hand.
             const dobEl = modal.querySelector('input[name="date_of_birth"]');
@@ -4242,6 +4454,13 @@
             const submitBtn = form.querySelector('.tiq-w-submit');
             submitBtn.disabled = true;
             submitBtn.textContent = t(state, 'state_submitting');
+            // While the booking is on its way the code stays as it was sent.
+            state.checkoutSending = true;
+            const sent = function () {
+                state.checkoutSending = false;
+                submitBtn.disabled = false;
+                submitBtn.textContent = t(state, 'cta_book_and_pay');
+            };
 
             const items = state.cart.map(function (item) {
                 if (item.type === 'course') {
@@ -4273,6 +4492,8 @@
                 city: form.city.value || null,
                 note: (form.note && form.note.value) ? form.note.value : null,
                 items: items,
+                // The code as "Toepassen" applied it; the tenant checks it again when booking.
+                discount_code: state.discount ? state.discount.code : null,
             };
 
             apiPost(state, '/api/boekingen', body)
@@ -4303,13 +4524,11 @@
                     }
                     // Genuine failure — no booking created.
                     alert(result.error || t(state, 'error_generic'));
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = t(state, 'cta_book_and_pay');
+                    sent();
                 })
                 .catch(function () {
                     alert(t(state, 'error_generic'));
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = t(state, 'cta_book_and_pay');
+                    sent();
                 });
         });
     }

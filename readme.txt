@@ -4,7 +4,7 @@ Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.1
+Stable tag: 2.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -97,6 +97,10 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 3. Trainiq Kalender block in the Gutenberg editor.
 
 == Changelog ==
+
+= 2.1.2 =
+* Het boekingsformulier heeft een veld "Kortingscode". Het staat er alleen als je kortingscodes in Trainiq hebt aangezet en er die dag een code geldig is. De klant ziet bij het boeken de korting en het lagere totaal.
+* Gebruik je geen kortingscodes, dan verandert er niets.
 
 = 2.1.1 =
 * Ook een pagina met de data van één cursus (`[trainiq_dates course="…"]` of het blok Trainiq data van een cursus) is de pagina van die cursus. De cursuskaart opent dan die pagina, net als bij een pagina met de boekingskalender.

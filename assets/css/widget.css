@@ -322,6 +322,18 @@
 .tiq-w-sum-row > div:first-child { flex: 1; min-width: 0; }
 .tiq-w-sum-row > div:last-child { font-weight: 600; white-space: nowrap; }
 .tiq-w-sum-total { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding-top: 10px; margin-top: 6px; border-top: 0.5px solid rgba(24, 95, 165, 0.25); font-size: 16px; }
+/* Discount code (checkout): a line under the discounted course, the field under the summary. */
+.tiq-w-sum-discount { color: #3B6D11; font-size: 13px; }
+.tiq-w-discount { padding: 16px 22px 0; }
+.tiq-w-discount label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.tiq-w-discount-row { display: flex; gap: 8px; }
+.tiq-w-discount-row input { flex: 1; min-width: 0; padding: 10px 12px; font-size: 15px; border: 1px solid #d9d6cf; border-radius: 8px; font-family: inherit; text-transform: uppercase; }
+.tiq-w-discount-apply { padding: 10px 16px; font-size: 14px; font-weight: 600; color: var(--tiq-primary, #185FA5); background: #fff; border: 1px solid var(--tiq-primary, #185FA5); border-radius: 8px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.tiq-w-discount-msg { margin-top: 6px; font-size: 13px; line-height: 1.4; }
+.tiq-w-discount-msg:empty { display: none; }
+.tiq-w-discount-msg--ok { color: #3B6D11; }
+.tiq-w-discount-msg--error { color: #A32D2D; }
+.tiq-w-discount-remove { background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 
 /* Checkout form */
 .tiq-w-form { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
