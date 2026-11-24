@@ -20,3 +20,12 @@ foreach ($trainiq_options as $trainiq_option) {
     delete_option($trainiq_option);
     delete_site_option($trainiq_option);
 }
+
+// The course texts of [trainiq_course]: the last good copy per course (an option each) and the
+// number that "fetch again" raises. The kept copies are transients and expire by themselves.
+delete_option('trainiq_course_text_generation');
+global $wpdb;
+$wpdb->query($wpdb->prepare(
+    "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+    $wpdb->esc_like('trainiq_course_text_last_') . '%'
+));

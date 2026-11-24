@@ -265,10 +265,10 @@ msgstr ""
 msgid "Course pages on this website"
 msgstr ""
 
-#. translators: 1: the calendar shortcode, 2: the course cards shortcode, 3: the course dates shortcode.
+#. translators: 1: the calendar shortcode, 2: the course cards shortcode, 3: the course dates shortcode, 4: the course text shortcode.
 #, php-format
 #: src/Settings.php
-msgid "A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) or the dates of a course (%3$s or the Trainiq course dates block) is that course's page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq."
+msgid "A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget), the dates of a course (%3$s or the Trainiq course dates block) or the text of a course (%4$s, the Trainiq course block or its Elementor widget) is that course's page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq."
 msgstr ""
 
 #: src/Settings.php
@@ -285,4 +285,56 @@ msgstr ""
 
 #: src/Settings.php
 msgid "This course is on more than one page. The card opens the page that was updated last. Also on:"
+msgstr ""
+
+#. translators: %s is an example of the shortcode.
+#, php-format
+#: src/CourseText.php
+msgid "Trainiq: name the course whose text to show, like %s."
+msgstr ""
+
+#: src/CourseText.php
+msgid "Trainiq: the course text could not be fetched just now. It is tried again in a few minutes."
+msgstr ""
+
+#: src/CourseText.php
+msgid "Trainiq: this course was not found. Check the course name in the shortcode."
+msgstr ""
+
+#: src/CourseText.php
+msgid "Trainiq: this course has no description yet. Write it in Trainiq, on the course."
+msgstr ""
+
+#: src/CourseText.php
+msgid "You are not allowed to do this."
+msgstr ""
+
+#: src/Settings.php
+msgid "Course texts from Trainiq"
+msgstr ""
+
+#. translators: %s: the course text shortcode.
+#, php-format
+#: src/Settings.php
+msgid "%s shows the course text you write in Trainiq, with the course dates below it. A page with it is that course's page. The text is kept on this website for an hour, so a change in Trainiq shows within the hour."
+msgstr ""
+
+#: src/Settings.php
+msgid "The course texts are fetched again on the next visit of each page."
+msgstr ""
+
+#: src/Settings.php
+msgid "Fetch the course texts again"
+msgstr ""
+
+#: src/ElementorWidgets/CourseWidget.php assets/js/block-snippets.js
+msgid "Trainiq course"
+msgstr ""
+
+#: src/ElementorWidgets/CourseWidget.php
+msgid "The course text comes from Trainiq. You change it there, on the course."
+msgstr ""
+
+#: assets/js/block-snippets.js
+msgid "The course text from Trainiq with its dates below. You change the text in Trainiq."
 msgstr ""

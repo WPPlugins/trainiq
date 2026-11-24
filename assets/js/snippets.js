@@ -141,6 +141,16 @@
         return ctx.instance + '/course/' + encodeURIComponent(slug);
     }
 
+    /**
+     * Where a visitor asks for a date of the course: this Trainiq's booking page opened on the date request when it
+     * has one (?request=date), else the course's page at Trainiq, which has the request, as link() does for a date.
+     */
+    function requestLink(ctx, slug) {
+        var page = webAddress(ctx.config.booking_page);
+        if (page) return page.replace(/\/+$/, '') + '/' + encodeURIComponent(slug) + '?request=date';
+        return link(ctx, slug);
+    }
+
     /** A card opens the website's own page of the course when it has one (data-pages), else the course's page at Trainiq. */
     function cardLink(ctx, slug) {
         var own = Object.prototype.hasOwnProperty.call(ctx.pages, slug) ? webAddress(ctx.pages[slug]) : '';
@@ -313,7 +323,14 @@
             return;
         }
         var sessions = Array.isArray(ctx.dates.sessions) ? ctx.dates.sessions : [];
-        if (!sessions.length) { ctx.el.innerHTML = '<p class="tiq-s-muted">' + esc(t(ctx, 'no_dates')) + '</p>'; return; }
+        // A course that takes a date request offers one, with dates or without, by the platform's own rule (booking.js
+        // otherDate()): the course's setting, and not an e-learning course, which has no date to ask for.
+        var asks = course.allow_preferred_date_request === true && course.delivery_mode !== 'elearning';
+        if (!sessions.length) {
+            ctx.el.innerHTML = '<p class="tiq-s-muted">' + esc(t(ctx, 'no_dates')) + '</p>'
+                + (asks ? '<a class="tiq-s-btn" data-request-date href="' + esc(requestLink(ctx, ctx.course)) + '">' + esc(t(ctx, 'snippet_request_date')) + '</a>' : '');
+            return;
+        }
         var shown = ctx.limit && !ctx.all ? sessions.slice(0, ctx.limit) : sessions;
         // Said with what the amount is (per person, without VAT), like on the cards.
         var price = ctx.showPrice ? '<span class="tiq-s-price">' + money(ctx, course.price_excl_vat) + ' <small>' + esc(t(ctx, 'per_person')) + '</small></span>' : '';
@@ -321,7 +338,8 @@
             var city = s.location && s.location.city;
             return dateRow(ctx, s, { slug: ctx.course, title: fmt(ctx, s.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), sub: [when(ctx, s), city], price: price });
         }).join('') + '</div>'
-            + (shown.length < sessions.length ? '<button type="button" class="tiq-s-btn tiq-s-btn--outline" data-act="more">' + esc(t(ctx, 'more_dates')) + '</button>' : '');
+            + (shown.length < sessions.length ? '<button type="button" class="tiq-s-btn tiq-s-btn--outline" data-act="more">' + esc(t(ctx, 'more_dates')) + '</button>' : '')
+            + (asks ? '<p class="tiq-s-other-date"><a class="tiq-s-link" data-request-date href="' + esc(requestLink(ctx, ctx.course)) + '">' + esc(t(ctx, 'snippet_request_other_date')) + '</a></p>' : '');
     }
 
     // ── Loading ───────────────────────────────────────────────────────────

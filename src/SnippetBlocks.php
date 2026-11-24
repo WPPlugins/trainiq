@@ -8,6 +8,7 @@ defined('ABSPATH') || exit;
  * The course snippets as blocks: "Trainiq courses", "Trainiq upcoming dates"
  * and "Trainiq course dates". Each is its shortcode with the settings in the
  * block's side panel; in the editor the block shows the real cards and dates.
+ * "Trainiq course" is [trainiq_course]: the course's text with its dates.
  */
 class SnippetBlocks
 {
@@ -44,6 +45,12 @@ class SnippetBlocks
                 'editor_style' => 'trainiq-snippets',
             ]);
         }
+        // The course's text with its dates ([trainiq_course]): the text comes from the server, also in the editor.
+        register_block_type('trainiq/course', [
+            'render_callback' => static fn (array $set): string => CourseText::render(['course' => is_scalar($set['course'] ?? null) ? (string) $set['course'] : '']),
+            'attributes' => ['course' => ['type' => 'string', 'default' => '']],
+            'editor_style' => 'trainiq-snippets',
+        ]);
     }
 
     public static function enqueueEditorAssets(): void
@@ -53,7 +60,7 @@ class SnippetBlocks
         wp_enqueue_script(
             'trainiq-snippet-blocks',
             TRAINIQ_URL . 'assets/js/block-snippets.js',
-            ['wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-i18n', 'trainiq-snippets'],
+            ['wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-i18n', 'wp-server-side-render', 'trainiq-snippets'],
             Snippets::assetVersion(),
             true
         );

@@ -33,6 +33,15 @@
                 }
             );
         });
+        // The course widget: its text comes rendered from the server; its dates are a snippet. A widget the
+        // editor just drew gets them here; one snippets.js already drew on the page is left alone.
+        window.elementorFrontend.hooks.addAction('frontend/element_ready/trainiq_course.default', function ($scope) {
+            var scope = $scope && $scope[0] ? $scope[0] : null;
+            if (!scope || !window.trainiqSnippetsInit) return;
+            Array.prototype.forEach.call(scope.querySelectorAll('.trainiq-dates'), function (dates) {
+                if (!dates.tiqSnippet) window.trainiqSnippetsInit(dates);
+            });
+        });
     }
 
     if (window.elementorFrontend) {

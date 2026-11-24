@@ -119,7 +119,7 @@
                 var missing = settings.needs ? settings.needs(props.attributes) : '';
                 return el(Fragment, {},
                     el(InspectorControls, {}, el(PanelBody, { title: settings.title, initialOpen: true }, settings.controls(props))),
-                    missing ? hint(settings.title, missing) : el(Preview, { kind: settings.kind, attributes: props.attributes })
+                    missing ? hint(settings.title, missing) : el(settings.preview || Preview, { kind: settings.kind, attributes: props.attributes })
                 );
             },
             save: function () { return null; },
@@ -186,6 +186,51 @@
                     onChange: function (value) { props.setAttributes({ course: value }); },
                 }),
             ].concat(sharedControls(props, __('Number of dates shown first', 'trainiq')));
+        },
+    });
+
+    /**
+     * The course's text as the page gets it, rendered by the server (the text is never fetched by the browser),
+     * with its dates drawn into it by snippets.js once the server's answer is in.
+     */
+    function ServerPreview(props) {
+        var ref = useRef(null);
+        useEffect(function () {
+            var root = ref.current;
+            if (!root || !window.MutationObserver) return undefined;
+            var draw = function () {
+                Array.prototype.forEach.call(root.querySelectorAll('.trainiq-dates'), function (dates) {
+                    if (!dates.tiqSnippet && window.trainiqSnippetsInit) window.trainiqSnippetsInit(dates);
+                });
+            };
+            var watch = new MutationObserver(draw);
+            watch.observe(root, { childList: true, subtree: true });
+            draw();
+            return function () { watch.disconnect(); };
+        }, []);
+        return el('div', {
+            ref: ref,
+            onClickCapture: function (event) {
+                if (event.target.closest && event.target.closest('a')) event.preventDefault();
+            },
+        }, el(wp.serverSideRender, { block: 'trainiq/course', attributes: { course: props.attributes.course || '' } }));
+    }
+
+    block('trainiq/course', {
+        kind: 'trainiq-course',
+        preview: ServerPreview,
+        needs: function (a) { return a.course ? '' : __('Choose a course in the block settings.', 'trainiq'); },
+        title: __('Trainiq course', 'trainiq'),
+        description: __('The course text from Trainiq with its dates below. You change the text in Trainiq.', 'trainiq'),
+        keywords: ['text', 'description', 'beschrijving'],
+        controls: function (props) {
+            var a = props.attributes;
+            return [
+                el(SelectControl, {
+                    key: 'course', label: __('Course', 'trainiq'), value: a.course || '', options: courseOptions(__('Choose a course', 'trainiq'), a.course || ''),
+                    onChange: function (value) { props.setAttributes({ course: value }); },
+                }),
+            ];
         },
     });
 })();

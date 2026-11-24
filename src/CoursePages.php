@@ -9,7 +9,9 @@ defined('ABSPATH') || exit;
  * page that holds the booking calendar of that course, as the shortcode
  * [trainiq_kalender cursus="slug"], the Trainiq block or the Elementor widget,
  * or the dates of that course, as [trainiq_dates course="slug"] or the
- * "Trainiq course dates" block (2.1.1).
+ * "Trainiq course dates" block (2.1.1), or the course's text with its dates,
+ * as [trainiq_course course="slug"], the "Trainiq course" block or its
+ * Elementor widget (2.2.0).
  *
  * The course cards ([trainiq_courses]) open that page; a course without one
  * opens its page at Trainiq. Nobody keeps a list by hand: a course page
@@ -21,18 +23,22 @@ class CoursePages
 {
     /**
      * The cached map. Its key names what it was found with: a map 2.1.0 cached knows only the calendar, so
-     * after the update to 2.1.1 a card would point to Trainiq for up to a day while a dates page exists.
+     * after the update to 2.1.1 a card would point to Trainiq for up to a day while a dates page exists
+     * (and a map 2.1.x cached knows no [trainiq_course] page).
      */
-    public const CACHE = 'trainiq_course_pages_v2';
+    public const CACHE = 'trainiq_course_pages_v3';
 
     /** Keys of earlier versions, removed so they don't linger in the options table. */
-    private const OLD_CACHES = ['trainiq_course_pages'];
+    private const OLD_CACHES = ['trainiq_course_pages', 'trainiq_course_pages_v2'];
 
     /** The shortcodes that make a page a course's page, with the attribute that names the course. */
-    private const SHORTCODES = ['trainiq_kalender' => 'cursus', 'trainiq_dates' => 'course'];
+    private const SHORTCODES = ['trainiq_kalender' => 'cursus', 'trainiq_dates' => 'course', 'trainiq_course' => 'course'];
 
     /** The same for the blocks. */
-    private const BLOCKS = ['trainiq/kalender' => 'cursus', 'trainiq/dates' => 'course'];
+    private const BLOCKS = ['trainiq/kalender' => 'cursus', 'trainiq/dates' => 'course', 'trainiq/course' => 'course'];
+
+    /** The same for the Elementor widgets. */
+    private const WIDGETS = ['trainiq_kalender' => 'cursus', 'trainiq_course' => 'course'];
 
     public static function init(): void
     {
@@ -160,7 +166,7 @@ class CoursePages
         }
         $slugs = [];
         array_walk_recursive($data, static function ($value) use (&$slugs): void {
-            if (is_string($value) && (strpos($value, '[trainiq_kalender') !== false || strpos($value, '[trainiq_dates') !== false)) {
+            if (is_string($value) && (strpos($value, '[trainiq_kalender') !== false || strpos($value, '[trainiq_dates') !== false || strpos($value, '[trainiq_course') !== false)) {
                 array_push($slugs, ...self::slugsIn($value));
             }
         });
@@ -172,8 +178,9 @@ class CoursePages
     /** @param array<mixed> $elements @param list<string> $slugs */
     private static function widgets(array $elements, array &$slugs): void
     {
-        if (($elements['widgetType'] ?? null) === 'trainiq_kalender' && is_string($elements['settings']['cursus'] ?? null)) {
-            $slugs[] = $elements['settings']['cursus'];
+        $name = self::WIDGETS[$elements['widgetType'] ?? ''] ?? null;
+        if ($name !== null && is_string($elements['settings'][$name] ?? null)) {
+            $slugs[] = $elements['settings'][$name];
         }
         foreach ($elements as $child) {
             if (is_array($child)) {
@@ -200,15 +207,19 @@ class CoursePages
         $dates = '%' . $wpdb->esc_like('trainiq_dates') . '%';
         $block = '%' . $wpdb->esc_like('wp:trainiq/kalender') . '%';
         $datesBlock = '%' . $wpdb->esc_like('wp:trainiq/dates') . '%';
+        // Also finds [trainiq_courses] and wp:trainiq/courses; slugsIn() reads only the exact names.
+        $text = '%' . $wpdb->esc_like('trainiq_course') . '%';
+        $textBlock = '%' . $wpdb->esc_like('wp:trainiq/course') . '%';
         $in = implode(', ', array_fill(0, count($types), '%s'));
         $sql = "SELECT p.ID, p.post_content, p.post_password, m.meta_value AS elementor
             FROM {$wpdb->posts} p
             LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_elementor_data'
             WHERE p.post_status = 'publish' AND p.post_type IN ($in)
               AND (p.post_content LIKE %s OR p.post_content LIKE %s OR p.post_content LIKE %s OR p.post_content LIKE %s
-                OR m.meta_value LIKE %s OR m.meta_value LIKE %s)
+                OR p.post_content LIKE %s OR p.post_content LIKE %s
+                OR m.meta_value LIKE %s OR m.meta_value LIKE %s OR m.meta_value LIKE %s)
             ORDER BY p.post_modified_gmt DESC, p.ID DESC";
 
-        return $wpdb->get_results($wpdb->prepare($sql, ...array_merge($types, [$calendar, $dates, $block, $datesBlock, $calendar, $dates])), ARRAY_A) ?: [];
+        return $wpdb->get_results($wpdb->prepare($sql, ...array_merge($types, [$calendar, $dates, $block, $datesBlock, $text, $textBlock, $calendar, $dates, $text])), ARRAY_A) ?: [];
     }
 }

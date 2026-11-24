@@ -40,6 +40,7 @@ class Elementor
         // proactively for the preview + editor contexts so the script + css
         // are always present when a Trainiq widget gets rendered.
         add_action('elementor/preview/enqueue_scripts', [self::class, 'enqueueWidgetAssets']);
+        add_action('elementor/preview/enqueue_scripts', [self::class, 'enqueueSnippetAssets']);
         add_action('elementor/editor/before_enqueue_scripts', [self::class, 'enqueueWidgetAssets']);
         add_action('elementor/frontend/before_enqueue_scripts', [self::class, 'enqueueWidgetAssets']);
     }
@@ -48,8 +49,22 @@ class Elementor
     {
         require_once TRAINIQ_PATH . 'src/ElementorWidgets/CursussenWidget.php';
         require_once TRAINIQ_PATH . 'src/ElementorWidgets/KalenderWidget.php';
+        require_once TRAINIQ_PATH . 'src/ElementorWidgets/CourseWidget.php';
         $widgets_manager->register(new ElementorWidgets\CursussenWidget());
         $widgets_manager->register(new ElementorWidgets\KalenderWidget());
+        $widgets_manager->register(new ElementorWidgets\CourseWidget());
+    }
+
+    /**
+     * The snippets' script and sheet in the preview iframe: a course widget
+     * added while editing is rendered over AJAX, after the page's own
+     * enqueues, so its dates would have no script to draw them. On the page
+     * itself the shortcode enqueues them as it renders.
+     */
+    public static function enqueueSnippetAssets(): void
+    {
+        wp_enqueue_style('trainiq-snippets', TRAINIQ_URL . 'assets/css/snippets.css', [], Snippets::assetVersion());
+        wp_enqueue_script('trainiq-snippets', TRAINIQ_URL . 'assets/js/snippets.js', [], Snippets::assetVersion(), true);
     }
 
     public static function enqueueWidgetAssets(): void

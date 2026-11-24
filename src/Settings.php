@@ -163,7 +163,34 @@ class Settings
             <p class="description">Vervang <code>bhv-basis</code> door de slug van de cursus in Trainiq.</p>
 
             <?php self::render_course_pages(); ?>
+            <?php self::render_course_texts(); ?>
         </div>
+        <?php
+    }
+
+    /**
+     * [trainiq_course]: the course texts come from Trainiq and are kept for an
+     * hour; this fetches them again at once, after a change in Trainiq.
+     */
+    private static function render_course_texts(): void
+    {
+        ?>
+        <h2><?php esc_html_e('Course texts from Trainiq', 'trainiq'); ?></h2>
+        <p><?php
+            echo wp_kses(sprintf(
+                /* translators: %s: the course text shortcode. */
+                __('%s shows the course text you write in Trainiq, with the course dates below it. A page with it is that course\'s page. The text is kept on this website for an hour, so a change in Trainiq shows within the hour.', 'trainiq'),
+                '<code>[trainiq_course course="…"]</code>'
+            ), ['code' => []]);
+        ?></p>
+        <?php if (isset($_GET['trainiq_course_texts']) && $_GET['trainiq_course_texts'] === 'refreshed'): ?>
+            <div class="notice notice-success inline"><p><?php esc_html_e('The course texts are fetched again on the next visit of each page.', 'trainiq'); ?></p></div>
+        <?php endif; ?>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <?php wp_nonce_field('trainiq_course_text_refresh'); ?>
+            <input type="hidden" name="action" value="trainiq_course_text_refresh">
+            <button type="submit" class="button"><?php esc_html_e('Fetch the course texts again', 'trainiq'); ?></button>
+        </form>
         <?php
     }
 
@@ -180,11 +207,12 @@ class Settings
         <h2><?php esc_html_e('Course pages on this website', 'trainiq'); ?></h2>
         <p><?php
             echo wp_kses(sprintf(
-                /* translators: 1: the calendar shortcode, 2: the course cards shortcode, 3: the course dates shortcode. */
-                __('A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget) or the dates of a course (%3$s or the Trainiq course dates block) is that course\'s page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq.', 'trainiq'),
+                /* translators: 1: the calendar shortcode, 2: the course cards shortcode, 3: the course dates shortcode, 4: the course text shortcode. */
+                __('A published page with the booking calendar of a course (%1$s, the Trainiq block or the Elementor widget), the dates of a course (%3$s or the Trainiq course dates block) or the text of a course (%4$s, the Trainiq course block or its Elementor widget) is that course\'s page. The course cards of %2$s open that page. A course without its own page opens its page on Trainiq.', 'trainiq'),
                 '<code>[trainiq_kalender cursus="…"]</code>',
                 '<code>[trainiq_courses]</code>',
-                '<code>[trainiq_dates course="…"]</code>'
+                '<code>[trainiq_dates course="…"]</code>',
+                '<code>[trainiq_course course="…"]</code>'
             ), ['code' => []]);
         ?></p>
         <?php if ($found === []): ?>

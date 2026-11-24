@@ -4,7 +4,7 @@ Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.2
+Stable tag: 2.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -36,6 +36,7 @@ What is sent:
 
 * On connection: the URL of your WordPress site, in order to exchange an API key.
 * On schedule rendering: filter parameters (course slug, category, location). No visitor data is sent.
+* For `[trainiq_course]`: your WordPress server asks your Trainiq platform for the course's text, with the course slug and the API key, at most once an hour per course. No visitor data is sent.
 * On booking via the widget: data the visitor enters themselves (name, email, phone, date of birth) is sent directly from the visitor's browser to the Trainiq platform.
 
 Terms of service: https://trainiq.nl/voorwaarden
@@ -71,6 +72,7 @@ With the course snippets. They only show; a visitor who clicks a course goes to 
 * `[trainiq_courses]` — a search field and a card per course, with the picture, short text and "featured" you set on the course in Trainiq. `featured="only"` shows the featured courses alone, `category="…"` one category, `limit="3"` at most three, `search="no"` leaves the search field out
 * `[trainiq_upcoming]` — the next dates across your courses; `limit="5"` sets how many, `course="…"` keeps it to one course
 * `[trainiq_dates course="…"]` — every date of one course, with place, free places and price
+* `[trainiq_course course="…"]` — the course's text as you write it in Trainiq (with bold, italic, lists, subheadings and links), the course's facts (duration, Code 95 hours, how long the certificate is valid, your own course fields) and its dates below. The text is part of the page itself, so search engines read it. A change in Trainiq shows within the hour; **Fetch the course texts again** under **Trainiq** in the main menu shows it at once
 
 On each of them `show_price="no"` hides the prices and `locale` pins the language.
 
@@ -78,9 +80,9 @@ Example: `[trainiq_courses featured="only" limit="3" search="no"]`
 
 = Can a course card open a page on my own website? =
 
-Yes, without any setting. A published page with `[trainiq_dates course="…"]` or `[trainiq_kalender cursus="…"]` for a course is that course's page, and its card in `[trainiq_courses]` opens it. The Trainiq course dates block, the Trainiq Kalender block and the Elementor widget count too. A course without such a page opens its page on your Trainiq platform. When two pages hold the same course, the card opens the one changed last. **Trainiq** in the main menu lists the course pages the plugin found.
+Yes, without any setting. A published page with `[trainiq_course course="…"]`, `[trainiq_dates course="…"]` or `[trainiq_kalender cursus="…"]` for a course is that course's page, and its card in `[trainiq_courses]` opens it. The Trainiq course block, the Trainiq course dates block, the Trainiq Kalender block and the Elementor widgets count too. A course without such a page opens its page on your Trainiq platform. When two pages hold the same course, the card opens the one changed last. **Trainiq** in the main menu lists the course pages the plugin found.
 
-In the block editor these are the blocks **Trainiq courses**, **Trainiq upcoming dates** and **Trainiq course dates**.
+In the block editor these are the blocks **Trainiq courses**, **Trainiq upcoming dates**, **Trainiq course dates** and **Trainiq course**.
 
 = Can I place multiple calendars on a single page? =
 
@@ -97,6 +99,14 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 3. Trainiq Kalender block in the Gutenberg editor.
 
 == Changelog ==
+
+= 2.2.0 =
+* Nieuw: `[trainiq_course course="…"]`, het blok "Trainiq cursus" en de Elementor-widget "Trainiq cursus". Ze tonen de cursustekst die je in Trainiq schrijft, met de data van de cursus eronder. Je past de tekst aan in Trainiq; die hoef je niet meer op elke pagina over te typen.
+* De tekst kan vet, cursief, opsommingen, tussenkoppen en links bevatten; die maak je in Trainiq bij de Omschrijving van de cursus. Onder de tekst staan de gegevens van de cursus: de duur, Code 95-uren, hoe lang het certificaat geldig is en je eigen cursusvelden (zoals KRT-punten). Een gegeven zonder waarde blijft weg.
+* De tekst staat in de pagina zelf, zodat zoekmachines hem lezen. Een wijziging in Trainiq is binnen het uur op je website te zien. Met "Cursusteksten opnieuw ophalen" onder Trainiq in het menu zie je hem meteen. Is Trainiq even niet bereikbaar, dan blijft de laatste tekst staan.
+* Een pagina met deze shortcode is de pagina van die cursus: de cursuskaart opent die pagina.
+* De data van één cursus (`[trainiq_dates course="…"]` of het blok Trainiq data van een cursus): mag je voor die cursus een datum aanvragen (de instelling bij de cursus in Trainiq), dan staat er "Datum aanvragen" als er geen data gepland zijn, en "Andere datum aanvragen" onder de data. Beide openen de aanvraag van die cursus op je Trainiq-platform.
+* Mag dat voor de cursus niet, dan verandert er niets.
 
 = 2.1.2 =
 * Het boekingsformulier heeft een veld "Kortingscode". Het staat er alleen als je kortingscodes in Trainiq hebt aangezet en er die dag een code geldig is. De klant ziet bij het boeken de korting en het lagere totaal.
@@ -142,6 +152,9 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 * Initial release.
 
 == Upgrade Notice ==
+
+= 2.2.0 =
+De cursustekst uit Trainiq op je eigen cursuspagina, met de data eronder.
 
 = 2.1.1 =
 Een pagina met de data van een cursus opent nu ook vanaf de cursuskaart.

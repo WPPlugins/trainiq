@@ -76,6 +76,11 @@ a.tiq-s-btn:hover, a:hover > .tiq-s-row-side .tiq-s-btn { background: var(--tiq-
 
 /* ── Dates ── */
 .tiq-s-rows { display: flex; flex-direction: column; gap: 10px; }
+/* A course without dates that takes a date request: the line, then the button (like the widget's "vraag een datum aan"). */
+.tiq-s-muted + .tiq-s-btn[data-request-date] { margin-top: 14px; }
+/* With dates: the widget's "Andere datum aanvragen" below the rows. */
+.tiq-s-other-date { margin: 14px 0 0; color: var(--tiq-s-gray); font-size: 14px; }
+.tiq-s-other-date .tiq-s-link { color: var(--tiq-s-primary-text, var(--tiq-primary)); }
 .tiq-s-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; background: #fff; border: 1px solid var(--tiq-s-line); border-radius: var(--tiq-s-radius); padding: 14px; transition: border-color .15s; }
 a.tiq-s-row:hover, a.tiq-s-row:focus-visible { border-color: var(--tiq-s-ink); }
 .tiq-s-row.is-full { background: #fafafa; color: var(--tiq-s-gray); }
