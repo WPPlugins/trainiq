@@ -1,11 +1,15 @@
 document.addEventListener('DOMContentLoaded', function () {
     const btn = document.getElementById('trainiq-connect-btn');
     if (!btn) return;
+    // The words come translated from the settings page (wp_localize_script), in the site's language.
+    const words = (window.trainiq_admin && trainiq_admin.i18n) || {};
+    const label = btn.textContent.trim();
+    const say = (key, fallback) => words[key] || fallback;
 
     btn.addEventListener('click', function () {
         const instanceUrl = btn.dataset.instanceUrl;
         btn.disabled = true;
-        btn.textContent = 'Verbinden...';
+        btn.textContent = say('connecting', 'Connecting…');
 
         // Generate nonce via AJAX
         fetch(trainiq_admin.ajax_url + '?action=trainiq_generate_nonce&_ajax_nonce=' + trainiq_admin.nonce, {
@@ -14,9 +18,9 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(r => r.json())
             .then(result => {
                 if (!result.success) {
-                    alert('Kon geen nonce genereren. Probeer opnieuw.');
+                    alert(say('no_nonce', 'Could not start the connection. Try again.'));
                     btn.disabled = false;
-                    btn.textContent = 'Verbinden';
+                    btn.textContent = label;
                     return;
                 }
 
@@ -45,9 +49,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 }, 1000);
             })
             .catch(() => {
-                alert('Verbindingsfout. Probeer opnieuw.');
+                alert(say('failed', 'The connection failed. Try again.'));
                 btn.disabled = false;
-                btn.textContent = 'Verbinden';
+                btn.textContent = label;
             });
     });
 });

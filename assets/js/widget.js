@@ -179,7 +179,7 @@
             'placeholder_city': 'Amsterdam',
             'summary_total_excl_vat': 'Totaal excl. BTW',
             'discount_label': 'Kortingscode',
-            'discount_placeholder': 'Bijv. LEERBUDGET10',
+            'discount_placeholder': 'Kortingscode',
             'discount_apply': 'Toepassen',
             'discount_remove': 'Verwijderen',
             'discount_applied_all': 'Kortingscode %code% toegepast: %pct%% korting op de cursusprijs.',
@@ -450,7 +450,7 @@
             'placeholder_city': 'Amsterdam',
             'summary_total_excl_vat': 'Total excl. VAT',
             'discount_label': 'Discount code',
-            'discount_placeholder': 'E.g. LEERBUDGET10',
+            'discount_placeholder': 'Discount code',
             'discount_apply': 'Apply',
             'discount_remove': 'Remove',
             'discount_applied_all': 'Discount code %code% applied: %pct%% off the course price.',
@@ -684,7 +684,7 @@
             'placeholder_city': 'Musterstadt',
             'summary_total_excl_vat': 'Gesamt exkl. MwSt.',
             'discount_label': 'Rabattcode',
-            'discount_placeholder': 'Z. B. LEERBUDGET10',
+            'discount_placeholder': 'Rabattcode',
             'discount_apply': 'Einlösen',
             'discount_remove': 'Entfernen',
             'discount_applied_all': 'Rabattcode %code% eingelöst: %pct%% Rabatt auf den Kurspreis.',
@@ -891,10 +891,13 @@
      *      placed the widget; a bilingual host site needs this to win.
      *   2. the TENANT's language from /api/widget-config — applied a moment
      *      later by applyTenantLocale(), because it costs a request.
-     *   3. <html lang> on the host page.
-     *   4. nl.
+     *   3. data-default-locale: the tenant's language as the WordPress plugin
+     *      last heard it. Not a pin; it is what shows until (2) answers, and
+     *      when (2) cannot, a "could not load" among it.
+     *   4. <html lang> on the host page.
+     *   5. nl.
      *
-     * (3) used to be the best available, which is how a Dutch WordPress page
+     * (4) used to be the best available, which is how a Dutch WordPress page
      * came to draw Dutch buttons around an English South-African catalogue.
      * Only the language portion ("nl" from "nl-NL") is kept — the i18n table
      * is keyed by ISO-639-1.
@@ -902,6 +905,7 @@
     function detectLocale(container) {
         var raw = container.dataset.tiqLocale
             || container.dataset.locale
+            || container.dataset.defaultLocale
             || (document.documentElement && document.documentElement.lang)
             || 'nl';
         var code = String(raw).toLowerCase().split(/[-_]/)[0];

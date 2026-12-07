@@ -55,6 +55,8 @@ class Api
 
         // Nonce was already validated + consumed in check_permission().
         update_option('trainiq_api_key', $uuid);
+        // The address this key was issued for: with another address saved it does not count there (Settings::connectionState).
+        update_option('trainiq_key_instance_url', rtrim((string) get_option('trainiq_instance_url', ''), '/'));
 
         return new \WP_REST_Response(['success' => true, 'message' => 'Connected successfully'], 200);
     }
@@ -64,8 +66,9 @@ class Api
      */
     public static function call(string $endpoint, string $method = 'GET', array $body = []): ?array
     {
-        $instanceUrl = get_option('trainiq_instance_url', '');
-        $apiKey = get_option('trainiq_api_key', '');
+        // A key kept for another address is not sent here (Connection).
+        $instanceUrl = Connection::instanceUrl();
+        $apiKey = Connection::apiKey();
 
         if (!$instanceUrl || !$apiKey) {
             return null;

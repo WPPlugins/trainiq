@@ -53,8 +53,8 @@ class Snippets
         }
         $atts = shortcode_atts(self::DEFAULTS, is_array($atts) ? $atts : [], $tag);
 
-        $instanceUrl = get_option('trainiq_instance_url', '');
-        $apiKey = get_option('trainiq_api_key', '');
+        $instanceUrl = Connection::instanceUrl();
+        $apiKey = Connection::apiKey();
         if (!$instanceUrl || !$apiKey) {
             return self::notice(__('Trainiq: the plugin is not connected. Go to Settings → Trainiq.', 'trainiq'));
         }
@@ -80,6 +80,7 @@ class Snippets
             . self::attr('data-limit', self::limit((string) $atts['limit']))
             . self::attr('data-show-price', self::isNo((string) $atts['show_price']) ? 'no' : '')
             . self::attr('data-locale', self::locale((string) $atts['locale']))
+            . self::attr('data-default-locale', self::defaultLocale())
             . self::attr('data-pages', $tag === 'trainiq_courses' ? self::pages() : '')
         );
     }
@@ -139,6 +140,18 @@ class Snippets
     private static function locale(string $value): string
     {
         $code = strtolower(substr(trim($value), 0, 2));
+
+        return in_array($code, ['nl', 'en', 'de'], true) ? $code : '';
+    }
+
+    /**
+     * The school's language as the settings page last heard it from Trainiq (/api/ping), or ''. The snippets say
+     * their own words in it while Trainiq's texts are not (yet) there, a "did not load" among them, instead of the
+     * host page's language (a Dutch school on an English WordPress showed English failures beside Dutch courses).
+     */
+    public static function defaultLocale(): string
+    {
+        $code = strtolower((string) get_option('trainiq_platform_locale', ''));
 
         return in_array($code, ['nl', 'en', 'de'], true) ? $code : '';
     }

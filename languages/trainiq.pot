@@ -338,3 +338,99 @@ msgstr ""
 #: assets/js/block-snippets.js
 msgid "The course text from Trainiq with its dates below. You change the text in Trainiq."
 msgstr ""
+
+#: src/Settings.php
+msgid "Connection withdrawn"
+msgstr ""
+
+#: src/Settings.php
+msgid "Trainiq refuses the stored key. Connect again below. The key is kept: once Trainiq accepts it again, the pages of this website work again at once."
+msgstr ""
+
+#: src/Settings.php
+msgid "Remove key"
+msgstr ""
+
+#: src/Settings.php
+msgid "Connecting…"
+msgstr ""
+
+#: src/Settings.php
+msgid "Could not start the connection. Try again."
+msgstr ""
+
+#: src/Settings.php
+msgid "The connection failed. Try again."
+msgstr ""
+
+#: src/Settings.php
+msgid "Trainiq settings"
+msgstr ""
+
+#. translators: %s: the name of the training provider's Trainiq.
+#: src/Settings.php
+#, php-format
+msgid "Connected to %s"
+msgstr ""
+
+#: src/Settings.php
+msgid "Platform:"
+msgstr ""
+
+#: src/Settings.php
+msgid "API key:"
+msgstr ""
+
+#: src/Settings.php
+msgid "Disconnect"
+msgstr ""
+
+#: src/Settings.php
+msgid "Trainiq URL"
+msgstr ""
+
+#: src/Settings.php
+msgid "The address of your Trainiq platform."
+msgstr ""
+
+#: src/Settings.php
+msgid "Save URL"
+msgstr ""
+
+#. translators: %s: the name of the training provider's Trainiq.
+#: src/Settings.php
+#, php-format
+msgid "Platform found: %s"
+msgstr ""
+
+#: src/Settings.php
+msgid "Click the button to authorise the connection."
+msgstr ""
+
+#. translators: %s: the name of the training provider's Trainiq.
+#: src/Settings.php
+#, php-format
+msgid "Connect to %s"
+msgstr ""
+
+#: src/Settings.php
+msgid "Platform not reachable"
+msgstr ""
+
+#: src/Settings.php
+msgid "Check the address and try again. It must lead to an active Trainiq platform."
+msgstr ""
+
+#: src/Settings.php
+msgid "Shortcode"
+msgstr ""
+
+#: src/Settings.php
+msgid "Use this shortcode on your course pages:"
+msgstr ""
+
+#. translators: %s: an example course slug.
+#: src/Settings.php
+#, php-format
+msgid "Replace %s with the course's slug in Trainiq."
+msgstr ""

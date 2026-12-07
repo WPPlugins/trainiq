@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Trainiq
  * Description: Integreer het Trainiq boekingssysteem in je WordPress website.
- * Version: 2.2.0
+ * Version: 2.3.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Trainiq B.V.
@@ -26,6 +26,7 @@ define('TRAINIQ_URL', plugin_dir_url(__FILE__));
 $trainiqWidgetMtime = @filemtime(TRAINIQ_PATH . 'assets/js/widget.js');
 define('TRAINIQ_VERSION', $trainiqWidgetMtime ? (string) $trainiqWidgetMtime : '1.0.0');
 
+require_once TRAINIQ_PATH . 'src/Connection.php';
 require_once TRAINIQ_PATH . 'src/Settings.php';
 require_once TRAINIQ_PATH . 'src/Api.php';
 require_once TRAINIQ_PATH . 'src/Shortcode.php';

@@ -41,7 +41,7 @@ class Block
         wp_localize_script('trainiq-block-editor', 'trainiqBlockData', [
             'courses' => $courses ?: [],
             'instanceUrl' => get_option('trainiq_instance_url', ''),
-            'isConnected' => !empty(get_option('trainiq_api_key', '')),
+            'isConnected' => Connection::apiKey() !== '',
         ]);
     }
 

@@ -73,7 +73,7 @@ class CourseWidget extends Widget_Base
     private static function courseOptions(): array
     {
         $options = ['' => __('Choose a course', 'trainiq')];
-        if (!get_option('trainiq_api_key') || !get_option('trainiq_instance_url')) {
+        if (\Trainiq\Connection::apiKey() === '' || \Trainiq\Connection::instanceUrl() === '') {
             return $options;
         }
         $courses = Api::call('/api/cursussen');

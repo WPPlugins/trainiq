@@ -145,7 +145,7 @@ class KalenderWidget extends Widget_Base
         // Settings missing → skip the API hit. The widget still renders;
         // the picker just shows only the "all courses" option until the
         // opleider connects the plugin.
-        if (!get_option('trainiq_api_key') || !get_option('trainiq_instance_url')) {
+        if (\Trainiq\Connection::apiKey() === '' || \Trainiq\Connection::instanceUrl() === '') {
             return $options;
         }
 

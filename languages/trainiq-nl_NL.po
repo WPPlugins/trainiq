@@ -340,3 +340,99 @@ msgstr "De cursustekst komt uit Trainiq. Je past hem daar aan, bij de cursus."
 #: assets/js/block-snippets.js
 msgid "The course text from Trainiq with its dates below. You change the text in Trainiq."
 msgstr "De cursustekst uit Trainiq met de data eronder. De tekst pas je aan in Trainiq."
+
+#: src/Settings.php
+msgid "Connection withdrawn"
+msgstr "Verbinding ingetrokken"
+
+#: src/Settings.php
+msgid "Trainiq refuses the stored key. Connect again below. The key is kept: once Trainiq accepts it again, the pages of this website work again at once."
+msgstr "Trainiq weigert de opgeslagen sleutel. Maak hieronder opnieuw verbinding. De sleutel blijft bewaard: accepteert Trainiq hem weer, dan werken de pagina's van deze website meteen weer."
+
+#: src/Settings.php
+msgid "Remove key"
+msgstr "Sleutel verwijderen"
+
+#: src/Settings.php
+msgid "Connecting…"
+msgstr "Verbinden…"
+
+#: src/Settings.php
+msgid "Could not start the connection. Try again."
+msgstr "Kon de verbinding niet starten. Probeer opnieuw."
+
+#: src/Settings.php
+msgid "The connection failed. Try again."
+msgstr "Verbindingsfout. Probeer opnieuw."
+
+#: src/Settings.php
+msgid "Trainiq settings"
+msgstr "Trainiq Instellingen"
+
+#. translators: %s: the name of the training provider's Trainiq.
+#: src/Settings.php
+#, php-format
+msgid "Connected to %s"
+msgstr "Verbonden met %s"
+
+#: src/Settings.php
+msgid "Platform:"
+msgstr "Platform:"
+
+#: src/Settings.php
+msgid "API key:"
+msgstr "API Key:"
+
+#: src/Settings.php
+msgid "Disconnect"
+msgstr "Verbinding verbreken"
+
+#: src/Settings.php
+msgid "Trainiq URL"
+msgstr "Trainiq URL"
+
+#: src/Settings.php
+msgid "The address of your Trainiq platform."
+msgstr "De URL van je Trainiq platform."
+
+#: src/Settings.php
+msgid "Save URL"
+msgstr "URL opslaan"
+
+#. translators: %s: the name of the training provider's Trainiq.
+#: src/Settings.php
+#, php-format
+msgid "Platform found: %s"
+msgstr "Platform gevonden: %s"
+
+#: src/Settings.php
+msgid "Click the button to authorise the connection."
+msgstr "Klik op de knop om de verbinding te autoriseren."
+
+#. translators: %s: the name of the training provider's Trainiq.
+#: src/Settings.php
+#, php-format
+msgid "Connect to %s"
+msgstr "Verbinden met %s"
+
+#: src/Settings.php
+msgid "Platform not reachable"
+msgstr "Platform niet bereikbaar"
+
+#: src/Settings.php
+msgid "Check the address and try again. It must lead to an active Trainiq platform."
+msgstr "Controleer de URL en probeer opnieuw. De URL moet verwijzen naar een actief Trainiq platform."
+
+#: src/Settings.php
+msgid "Shortcode"
+msgstr "Shortcode"
+
+#: src/Settings.php
+msgid "Use this shortcode on your course pages:"
+msgstr "Gebruik de volgende shortcode op je cursuspagina's:"
+
+#. translators: %s: an example course slug.
+#: src/Settings.php
+#, php-format
+msgid "Replace %s with the course's slug in Trainiq."
+msgstr "Vervang %s door de slug van de cursus in Trainiq."

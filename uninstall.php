@@ -11,7 +11,9 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 $trainiq_options = [
     'trainiq_instance_url',
     'trainiq_api_key',
+    'trainiq_key_instance_url',
     'trainiq_platform_name',
+    'trainiq_platform_locale',
     'trainiq_connect_nonce',
     'trainiq_connect_nonce_expiry',
 ];

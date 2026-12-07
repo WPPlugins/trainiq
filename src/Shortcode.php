@@ -29,8 +29,8 @@ class Shortcode
             'locale' => '',
         ], is_array($atts) ? $atts : []);
 
-        $instanceUrl = get_option('trainiq_instance_url', '');
-        $apiKey = get_option('trainiq_api_key', '');
+        $instanceUrl = Connection::instanceUrl();
+        $apiKey = Connection::apiKey();
 
         if (!$instanceUrl || !$apiKey) {
             return '<p style="color: red;">Trainiq: plugin is niet verbonden. Ga naar Instellingen → Trainiq.</p>';
@@ -79,8 +79,8 @@ class Shortcode
             'locale' => '',
         ], $atts);
 
-        $instanceUrl = get_option('trainiq_instance_url', '');
-        $apiKey = get_option('trainiq_api_key', '');
+        $instanceUrl = Connection::instanceUrl();
+        $apiKey = Connection::apiKey();
 
         if (!$instanceUrl || !$apiKey) {
             return '<p style="color: red;">Trainiq: plugin is niet verbonden. Ga naar Instellingen → Trainiq.</p>';
@@ -122,9 +122,14 @@ class Shortcode
     {
         $code = strtolower(substr(trim($locale), 0, 2));
         // The languages Trainiq has catalogues for (LocaleResolver::PLATFORM_LOCALES in the app).
-        return in_array($code, ['nl', 'en', 'de'], true)
+        $pinned = in_array($code, ['nl', 'en', 'de'], true)
             ? sprintf(' data-tiq-locale="%s"', esc_attr($code))
             : '';
+        // The school's own language, as the plugin last heard it from Trainiq: not a pin, only what the widget says
+        // before (or without) Trainiq's answer, a "could not load" among it, instead of the host page's language.
+        $default = Snippets::defaultLocale();
+
+        return $pinned . ($default !== '' ? sprintf(' data-default-locale="%s"', esc_attr($default)) : '');
     }
 
     /**
@@ -174,8 +179,8 @@ class Shortcode
             'locale' => '',
         ], $atts);
 
-        $instanceUrl = get_option('trainiq_instance_url', '');
-        $apiKey = get_option('trainiq_api_key', '');
+        $instanceUrl = Connection::instanceUrl();
+        $apiKey = Connection::apiKey();
 
         if (!$instanceUrl || !$apiKey) {
             return '<p style="color: red;">Trainiq: plugin is niet verbonden. Ga naar Instellingen → Trainiq.</p>';

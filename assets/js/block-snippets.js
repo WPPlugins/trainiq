@@ -79,6 +79,8 @@
     function Preview(props) {
         var ref = useRef(null);
         var attrs = { ref: ref, className: props.kind, 'data-instance': data.instance, 'data-api-key': data.apiKey };
+        // The school's language for the snippet's own words, as on the published page (Snippets::defaultLocale).
+        if (data.defaultLocale) attrs['data-default-locale'] = data.defaultLocale;
         Object.keys(DATA).forEach(function (name) {
             if (props.attributes[name]) attrs[DATA[name]] = props.attributes[name];
         });

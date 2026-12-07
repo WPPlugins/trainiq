@@ -4,7 +4,7 @@ Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.2.0
+Stable tag: 2.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -100,6 +100,16 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 
 == Changelog ==
 
+= 2.3.0 =
+* Was je website verbonden, dan blijft hij dat na de update. Je hoeft de sleutel niet opnieuw in te vullen.
+* Weigert Trainiq de sleutel van je website, dan blijft de sleutel bewaard. De instellingen tonen "Verbinding ingetrokken". Neemt Trainiq de sleutel weer aan, dan werken je pagina's meteen weer, zonder opnieuw te verbinden. Wil je de sleutel kwijt, dan klik je op "Sleutel verwijderen".
+* Een sleutel hoort bij het Trainiq-adres waarvoor hij is uitgegeven. Vul je een ander adres in, dan gaat de sleutel daar niet heen en verbind je opnieuw. Zet je het oude adres terug, dan werkt de oude sleutel weer.
+* De instellingenpagina en de verbindknop zijn in de taal van je WordPress: Nederlands, of anders Engels.
+* De eigen teksten van de cursuskaarten en data, zoals "kon niet laden", staan in de taal van je Trainiq, ook als je website een andere taal heeft. Dat geldt ook voor de voorbeeldweergave in de editor.
+* Heb je bij de cursuskaarten of data een taal vastgezet (`locale="en"`), dan opent ook de pagina op Trainiq in die taal.
+* Na "Verbinding verbreken" kom je terug op de instellingenpagina, niet meer op een lege pagina.
+* In het veld voor de kortingscode staat alleen "Kortingscode" als voorbeeldtekst, zonder voorbeeldcode.
+
 = 2.2.0 =
 * Nieuw: `[trainiq_course course="…"]`, het blok "Trainiq cursus" en de Elementor-widget "Trainiq cursus". Ze tonen de cursustekst die je in Trainiq schrijft, met de data van de cursus eronder. Je past de tekst aan in Trainiq; die hoef je niet meer op elke pagina over te typen.
 * De tekst kan vet, cursief, opsommingen, tussenkoppen en links bevatten; die maak je in Trainiq bij de Omschrijving van de cursus. Onder de tekst staan de gegevens van de cursus: de duur, Code 95-uren, hoe lang het certificaat geldig is en je eigen cursusvelden (zoals KRT-punten). Een gegeven zonder waarde blijft weg.
@@ -152,6 +162,9 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 * Initial release.
 
 == Upgrade Notice ==
+
+= 2.3.0 =
+Je verbinding blijft staan na de update. Een geweigerde sleutel blijft bewaard, en de instellingen staan in je eigen taal.
 
 = 2.2.0 =
 De cursustekst uit Trainiq op je eigen cursuspagina, met de data eronder.

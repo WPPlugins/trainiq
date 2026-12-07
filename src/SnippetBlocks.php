@@ -68,10 +68,12 @@ class SnippetBlocks
         wp_set_script_translations('trainiq-snippet-blocks', 'trainiq', TRAINIQ_PATH . 'languages');
         wp_localize_script('trainiq-snippet-blocks', 'trainiqSnippetBlockData', [
             'courses' => self::courses(Api::call('/api/cursussen')),
-            'isConnected' => !empty(get_option('trainiq_api_key', '')),
+            'isConnected' => Connection::apiKey() !== '',
             // What the preview in the editor loads with: the same address and key the published page carries.
-            'instance' => rtrim((string) get_option('trainiq_instance_url', ''), '/'),
-            'apiKey' => (string) get_option('trainiq_api_key', ''),
+            'instance' => Connection::instanceUrl(),
+            'apiKey' => Connection::apiKey(),
+            // And the school's language, as the published page carries it (Snippets::defaultLocale).
+            'defaultLocale' => Snippets::defaultLocale(),
         ]);
     }
 

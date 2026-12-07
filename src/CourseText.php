@@ -52,8 +52,8 @@ class CourseText
     public static function render($atts, $content = null): string
     {
         $atts = shortcode_atts(['course' => '', 'show_price' => '', 'locale' => ''], is_array($atts) ? $atts : [], self::TAG);
-        $instanceUrl = (string) get_option('trainiq_instance_url', '');
-        $apiKey = (string) get_option('trainiq_api_key', '');
+        $instanceUrl = Connection::instanceUrl();
+        $apiKey = Connection::apiKey();
         if ($instanceUrl === '' || $apiKey === '') {
             return self::notice(__('Trainiq: the plugin is not connected. Go to Settings → Trainiq.', 'trainiq'));
         }

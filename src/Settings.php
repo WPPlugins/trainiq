@@ -6,11 +6,85 @@ defined('ABSPATH') || exit;
 
 class Settings
 {
+    public const CONNECTED = 'connected';
+    public const REVOKED = 'revoked';
+    public const NOT_CONNECTED = 'not_connected';
+
+    /**
+     * Whether the stored key still works: Trainiq refusing it (401) is "revoked"; no answer or another error leaves
+     * it connected, as before. The key itself is never deleted here: a refusal that passes (a key restored in
+     * Trainiq) brings every snippet page back without a new connection. Only the admin's own disconnect removes it.
+     *
+     * A key belongs to the address it was issued for (trainiq_key_instance_url, recorded on connect): with another
+     * address saved it is "not connected" here, so the connect form shows, and it is never sent there (Astra A1 on
+     * #1094). A key from before that record belongs to the address set now, as before.
+     */
+    public static function connectionState(string $instanceUrl, string $apiKey): string
+    {
+        if ($instanceUrl === '' || $apiKey === '') {
+            return self::NOT_CONNECTED;
+        }
+        if (!Connection::keyFits($instanceUrl)) {
+            return self::NOT_CONNECTED;
+        }
+        $response = wp_remote_get(rtrim($instanceUrl, '/') . '/api/cursussen', [
+            'timeout' => 5,
+            'headers' => ['X-Api-Key' => $apiKey],
+        ]);
+
+        return !is_wp_error($response) && wp_remote_retrieve_response_code($response) === 401 ? self::REVOKED : self::CONNECTED;
+    }
+
     public static function init(): void
     {
         add_action('admin_menu', [self::class, 'add_menu']);
         add_action('wp_ajax_trainiq_generate_nonce', [self::class, 'generate_connect_nonce']);
         add_action('admin_enqueue_scripts', [self::class, 'enqueue_admin_scripts']);
+        // The page's forms are handled before WordPress prints the admin header: a redirect from inside the page came
+        // too late and left a blank page after disconnecting (evaluator on #1094).
+        add_action('load-toplevel_page_trainiq-settings', [self::class, 'on_load']);
+    }
+
+    public static function on_load(): void
+    {
+        if (self::handle_post()) {
+            exit;
+        }
+    }
+
+    /**
+     * The settings page's forms. Disconnecting removes the key and redirects back to the page (a redirect, not an
+     * inline reload: WP.org plugin review asks every reload to go through a redirect or an enqueued script). Saving the
+     * address stores it and lets the page show what it leads to.
+     *
+     * @return bool whether it redirected, so the request ends there
+     */
+    public static function handle_post(): bool
+    {
+        if (!current_user_can('manage_options')) {
+            return false;
+        }
+        if (isset($_POST['trainiq_disconnect']) && check_admin_referer('trainiq_disconnect')) {
+            delete_option('trainiq_api_key');
+            delete_option('trainiq_key_instance_url');
+            delete_option('trainiq_platform_name');
+            wp_safe_redirect(admin_url('admin.php?page=trainiq-settings'));
+
+            return true;
+        }
+        if (isset($_POST['trainiq_instance_url']) && check_admin_referer('trainiq_save_settings')) {
+            $url = rtrim(sanitize_text_field(wp_unslash($_POST['trainiq_instance_url'])), '/');
+            $previous = rtrim((string) get_option('trainiq_instance_url', ''), '/');
+            // A key from before its address was recorded belongs to the address it was used with: recorded now, before
+            // another address replaces it, so the key is not sent there (Astra A1 on #1094).
+            if ($url !== $previous && $previous !== '' && (string) get_option('trainiq_api_key', '') !== ''
+                && (string) get_option('trainiq_key_instance_url', '') === '') {
+                update_option('trainiq_key_instance_url', $previous);
+            }
+            update_option('trainiq_instance_url', $url);
+        }
+
+        return false;
     }
 
     public static function add_menu(): void
@@ -33,88 +107,89 @@ class Settings
         wp_localize_script('trainiq-connect', 'trainiq_admin', [
             'ajax_url' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('trainiq_connect'),
+            // The button's and the alerts' words, in the site's language like the rest of the page.
+            'i18n' => [
+                'connecting' => __('Connecting…', 'trainiq'),
+                'no_nonce' => __('Could not start the connection. Try again.', 'trainiq'),
+                'failed' => __('The connection failed. Try again.', 'trainiq'),
+            ],
         ]);
+    }
+
+    /**
+     * Whether the address answers as a Trainiq (its public /api/ping). Its name is kept for the page, and its language
+     * for the snippets' own texts when they cannot reach it (Snippets::defaultLocale): a refused key showed an English
+     * "did not load" on a Dutch school's page.
+     */
+    public static function ping(string $instanceUrl): bool
+    {
+        $response = wp_remote_get(rtrim($instanceUrl, '/') . '/api/ping', ['timeout' => 5]);
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            return false;
+        }
+        $body = json_decode(wp_remote_retrieve_body($response), true);
+        if (!is_array($body) || ($body['platform'] ?? null) !== 'trainiq') {
+            return false;
+        }
+        update_option('trainiq_platform_name', (string) ($body['name'] ?? ''));
+        $locale = strtolower((string) ($body['locale'] ?? ''));
+        if (in_array($locale, ['nl', 'en', 'de'], true)) {
+            update_option('trainiq_platform_locale', $locale);
+        }
+
+        return true;
     }
 
     public static function render_settings_page(): void
     {
         if (!current_user_can('manage_options')) return;
 
-        // Disconnect handler runs BEFORE any output so we can safely
-        // wp_safe_redirect back to ourselves — keeps the URL clean and
-        // avoids emitting an inline `<script>location.reload()</script>`
-        // (which WP.org plugin review flagged: every reload needs to go
-        // through enqueue or a redirect, never raw inline JS).
-        if (isset($_POST['trainiq_disconnect']) && check_admin_referer('trainiq_disconnect')) {
-            delete_option('trainiq_api_key');
-            delete_option('trainiq_platform_name');
-            wp_safe_redirect(admin_url('admin.php?page=trainiq-settings'));
-            exit;
-        }
-
-        // Handle instance URL save
-        if (isset($_POST['trainiq_instance_url']) && check_admin_referer('trainiq_save_settings')) {
-            $url = sanitize_text_field(wp_unslash($_POST['trainiq_instance_url']));
-            update_option('trainiq_instance_url', rtrim($url, '/'));
-        }
-
+        // The forms were handled on the load- hook (handle_post), before any output: this only prints.
         $instanceUrl = get_option('trainiq_instance_url', '');
         $apiKey = get_option('trainiq_api_key', '');
-        $isConnected = !empty($apiKey);
         $platformName = get_option('trainiq_platform_name', '');
-        $connectionRevoked = false;
+        $state = self::connectionState((string) $instanceUrl, (string) $apiKey);
+        $connectionRevoked = $state === self::REVOKED;
+        $isConnected = $state === self::CONNECTED;
 
-        // Verify existing connection is still active
-        if ($isConnected && $instanceUrl) {
-            $response = wp_remote_get($instanceUrl . '/api/cursussen', [
-                'timeout' => 5,
-                'headers' => ['X-Api-Key' => $apiKey],
-            ]);
-            if (!is_wp_error($response) && wp_remote_retrieve_response_code($response) === 401) {
-                $connectionRevoked = true;
-                $isConnected = false;
-                delete_option('trainiq_api_key');
-            }
-        }
-
-        // Validate instance if URL is set
-        $isValid = false;
-        if ($instanceUrl && !$isConnected) {
-            $response = wp_remote_get($instanceUrl . '/api/ping', ['timeout' => 5]);
-            if (!is_wp_error($response) && wp_remote_retrieve_response_code($response) === 200) {
-                $body = json_decode(wp_remote_retrieve_body($response), true);
-                if (isset($body['platform']) && $body['platform'] === 'trainiq') {
-                    $isValid = true;
-                    $platformName = $body['name'] ?? '';
-                    update_option('trainiq_platform_name', $platformName);
-                }
-            }
+        // Whether the address is a Trainiq; its name, and its language for the snippets' own texts (Snippets::defaultLocale).
+        $isValid = $instanceUrl ? self::ping((string) $instanceUrl) : false;
+        if ($isValid) {
+            $platformName = (string) get_option('trainiq_platform_name', '');
         }
 
         ?>
         <div class="wrap">
-            <h1>Trainiq Instellingen</h1>
+            <h1><?php esc_html_e('Trainiq settings', 'trainiq'); ?></h1>
 
             <?php if ($connectionRevoked): ?>
                 <div style="background: #FCEBEB; border: 1px solid #f09595; border-radius: 8px; padding: 16px; margin: 20px 0;">
-                    <strong style="color: #A32D2D;">Verbinding ingetrokken</strong>
+                    <strong style="color: #A32D2D;"><?php esc_html_e('Connection withdrawn', 'trainiq'); ?></strong>
                     <p style="color: #666; margin-top: 4px;">
-                        De beheerder van het Trainiq platform heeft de verbinding ingetrokken. Maak opnieuw verbinding.
+                        <?php esc_html_e('Trainiq refuses the stored key. Connect again below. The key is kept: once Trainiq accepts it again, the pages of this website work again at once.', 'trainiq'); ?>
                     </p>
+                    <form method="post" style="margin-top: 10px;">
+                        <?php wp_nonce_field('trainiq_disconnect'); ?>
+                        <input type="hidden" name="trainiq_disconnect" value="1">
+                        <button type="submit" class="button" style="color: #A32D2D;"><?php esc_html_e('Remove key', 'trainiq'); ?></button>
+                    </form>
                 </div>
             <?php endif; ?>
 
             <?php if ($isConnected): ?>
                 <div style="background: #EAF3DE; border: 1px solid #97C459; border-radius: 8px; padding: 16px; margin: 20px 0;">
-                    <strong style="color: #3B6D11;">✓ Verbonden met <?php echo esc_html($platformName ?: 'Trainiq'); ?></strong>
+                    <strong style="color: #3B6D11;">✓ <?php
+                        /* translators: %s: the name of the training provider's Trainiq. */
+                        echo esc_html(sprintf(__('Connected to %s', 'trainiq'), $platformName ?: 'Trainiq'));
+                    ?></strong>
                     <p style="color: #666; margin-top: 4px;">
-                        Platform: <a href="<?php echo esc_url($instanceUrl); ?>" target="_blank" style="color: #185FA5;"><?php echo esc_html($instanceUrl); ?> ↗</a><br>
-                        API Key: <code><?php echo esc_html(substr($apiKey, 0, 8) . '...'); ?></code>
+                        <?php esc_html_e('Platform:', 'trainiq'); ?> <a href="<?php echo esc_url($instanceUrl); ?>" target="_blank" style="color: #185FA5;"><?php echo esc_html($instanceUrl); ?> ↗</a><br>
+                        <?php esc_html_e('API key:', 'trainiq'); ?> <code><?php echo esc_html(substr($apiKey, 0, 8) . '...'); ?></code>
                     </p>
                     <form method="post" style="margin-top: 10px;">
                         <?php wp_nonce_field('trainiq_disconnect'); ?>
                         <input type="hidden" name="trainiq_disconnect" value="1">
-                        <button type="submit" class="button" style="color: #A32D2D;">Verbinding verbreken</button>
+                        <button type="submit" class="button" style="color: #A32D2D;"><?php esc_html_e('Disconnect', 'trainiq'); ?></button>
                     </form>
                 </div>
             <?php else: ?>
@@ -123,44 +198,56 @@ class Settings
                     <?php wp_nonce_field('trainiq_save_settings'); ?>
                     <table class="form-table">
                         <tr>
-                            <th><label for="trainiq_instance_url">Trainiq URL</label></th>
+                            <th><label for="trainiq_instance_url"><?php esc_html_e('Trainiq URL', 'trainiq'); ?></label></th>
                             <td>
                                 <input type="url" id="trainiq_instance_url" name="trainiq_instance_url"
                                        value="<?php echo esc_attr($instanceUrl); ?>"
                                        placeholder="https://jouwopleiding.trainiq.nl"
                                        class="regular-text" required>
-                                <p class="description">De URL van je Trainiq platform.</p>
+                                <p class="description"><?php esc_html_e('The address of your Trainiq platform.', 'trainiq'); ?></p>
                             </td>
                         </tr>
                     </table>
                     <p class="submit">
-                        <input type="submit" class="button-primary" value="URL opslaan">
+                        <input type="submit" class="button-primary" value="<?php esc_attr_e('Save URL', 'trainiq'); ?>">
                     </p>
                 </form>
 
                 <?php if ($instanceUrl && $isValid): ?>
                     <div style="background: #E6F1FB; border: 1px solid #B5D4F4; border-radius: 8px; padding: 16px; margin: 20px 0;">
-                        <strong style="color: #185FA5;">Platform gevonden: <?php echo esc_html($platformName); ?></strong>
-                        <p style="color: #666; margin: 8px 0;">Klik op de knop om de verbinding te autoriseren.</p>
+                        <strong style="color: #185FA5;"><?php
+                            /* translators: %s: the name of the training provider's Trainiq. */
+                            echo esc_html(sprintf(__('Platform found: %s', 'trainiq'), $platformName));
+                        ?></strong>
+                        <p style="color: #666; margin: 8px 0;"><?php esc_html_e('Click the button to authorise the connection.', 'trainiq'); ?></p>
                         <button type="button" id="trainiq-connect-btn" class="button button-primary"
                                 data-instance-url="<?php echo esc_attr($instanceUrl); ?>">
-                            Verbinden met <?php echo esc_html($platformName ?: 'Trainiq'); ?>
+                            <?php
+                            /* translators: %s: the name of the training provider's Trainiq. */
+                            echo esc_html(sprintf(__('Connect to %s', 'trainiq'), $platformName ?: 'Trainiq'));
+                            ?>
                         </button>
                     </div>
                 <?php elseif ($instanceUrl && !$isValid): ?>
                     <div style="background: #FCEBEB; border: 1px solid #f09595; border-radius: 8px; padding: 16px; margin: 20px 0;">
-                        <strong style="color: #A32D2D;">Platform niet bereikbaar</strong>
-                        <p style="color: #666;">Controleer de URL en probeer opnieuw. De URL moet verwijzen naar een actief Trainiq platform.</p>
+                        <strong style="color: #A32D2D;"><?php esc_html_e('Platform not reachable', 'trainiq'); ?></strong>
+                        <p style="color: #666;"><?php esc_html_e('Check the address and try again. It must lead to an active Trainiq platform.', 'trainiq'); ?></p>
                     </div>
                 <?php endif; ?>
 
             <?php endif; ?>
 
             <hr>
-            <h2>Shortcode</h2>
-            <p>Gebruik de volgende shortcode op je cursuspagina's:</p>
+            <h2><?php esc_html_e('Shortcode', 'trainiq'); ?></h2>
+            <p><?php esc_html_e('Use this shortcode on your course pages:', 'trainiq'); ?></p>
             <code>[trainiq_kalender cursus="bhv-basis"]</code>
-            <p class="description">Vervang <code>bhv-basis</code> door de slug van de cursus in Trainiq.</p>
+            <p class="description"><?php
+                echo wp_kses(sprintf(
+                    /* translators: %s: an example course slug. */
+                    __('Replace %s with the course\'s slug in Trainiq.', 'trainiq'),
+                    '<code>bhv-basis</code>'
+                ), ['code' => []]);
+            ?></p>
 
             <?php self::render_course_pages(); ?>
             <?php self::render_course_texts(); ?>

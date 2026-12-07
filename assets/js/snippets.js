@@ -137,8 +137,17 @@
      */
     function link(ctx, slug, sessionId) {
         var page = sessionId ? webAddress(ctx.config.booking_page) : '';
-        if (page) return page.replace(/\/+$/, '') + '/' + encodeURIComponent(slug) + '?session=' + encodeURIComponent(sessionId);
-        return ctx.instance + '/course/' + encodeURIComponent(slug);
+        if (page) return page.replace(/\/+$/, '') + '/' + encodeURIComponent(slug) + '?session=' + encodeURIComponent(sessionId) + lang(ctx, '&');
+        return ctx.instance + '/course/' + encodeURIComponent(slug) + lang(ctx, '?');
+    }
+
+    /**
+     * A snippet the website pinned to a language (data-locale, the WordPress shortcode) carries the language it shows
+     * to the school's pages at Trainiq, so the visitor reads on in it there (item 90 point 6: an English visitor landed
+     * on a Dutch form). Unpinned, the snippet shows the school's own language and the pages do too: no parameter.
+     */
+    function lang(ctx, joiner) {
+        return ctx.pinned && ctx.locale ? joiner + 'locale=' + encodeURIComponent(ctx.locale) : '';
     }
 
     /**
@@ -147,7 +156,7 @@
      */
     function requestLink(ctx, slug) {
         var page = webAddress(ctx.config.booking_page);
-        if (page) return page.replace(/\/+$/, '') + '/' + encodeURIComponent(slug) + '?request=date';
+        if (page) return page.replace(/\/+$/, '') + '/' + encodeURIComponent(slug) + '?request=date' + lang(ctx, '&');
         return link(ctx, slug);
     }
 
@@ -384,7 +393,9 @@
             instance: (el.getAttribute('data-instance') || '').replace(/\/+$/, ''),
             apiKey: el.getAttribute('data-api-key') || '',
             pinned: localeOf(el.getAttribute('data-locale')),
-            locale: localeOf(el.getAttribute('data-locale')) || localeOf(document.documentElement.lang) || 'nl',
+            // Before Trainiq's texts arrive (or when they can't): the school's language as the plugin knows it
+            // (data-default-locale, not a pin), then the page's. A Dutch school on an English site said "did not load".
+            locale: localeOf(el.getAttribute('data-locale')) || localeOf(el.getAttribute('data-default-locale')) || localeOf(document.documentElement.lang) || 'nl',
             showPrice: flag(el, 'data-show-price', true),
             withSearch: flag(el, 'data-search', true),
             limit: Math.max(0, parseInt(el.getAttribute('data-limit'), 10) || 0),
