@@ -4,7 +4,7 @@ Tags: course, booking, calendar, training, schedule
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.3.0
+Stable tag: 2.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -99,6 +99,9 @@ Deactivating preserves the settings. Permanently deleting the plugin automatical
 3. Trainiq Kalender block in the Gutenberg editor.
 
 == Changelog ==
+
+= 2.3.1 =
+* Kiest iemand een cursus op een datum die ook voor een andere cursus geldt, dan boekt het formulier de gekozen cursus, tegen de prijs van die cursus.
 
 = 2.3.0 =
 * Was je website verbonden, dan blijft hij dat na de update. Je hoeft de sleutel niet opnieuw in te vullen.

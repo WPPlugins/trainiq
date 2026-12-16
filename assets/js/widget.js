@@ -4471,6 +4471,8 @@
                     return {
                         type: 'course',
                         session_id: item.session.id,
+                        // The course picked: a session can be given for several courses, each at its own price.
+                        course_slug: item.session.course.slug,
                         option_ids: (item.options || []).map(function (o) { return o.id; }),
                     };
                 }
